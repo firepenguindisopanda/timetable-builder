@@ -1540,3 +1540,199 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 /* Full strength: at 70% opacity the label was 3.4:1 on the gold ground,
    under WCAG's 4.5:1. Hover tints the ground instead. */
 .update-dismiss:hover { background: color-mix(in srgb, var(--gold) 18%, transparent); }
+
+/* Comparing terms (COMPARE-SPEC.md section 5). Server-rendered bars and
+   grids, coloured from the tokens so light and dark both read. */
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.compare-headline {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    color: var(--ink);
+    margin: var(--space-2) 0 0;
+    max-width: 48ch;
+}
+
+.compare-point { margin-top: var(--space-2); }
+
+.term-note-inline {
+    background: color-mix(in srgb, var(--amber) 10%, var(--card));
+    border: 1px solid var(--rule);
+    border-radius: var(--r-lg);
+    padding: var(--space-3) var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    margin: 0 0 var(--space-6);
+}
+
+.term-note-inline b { color: var(--ink); }
+
+.compare-figures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+}
+
+.compare-figures--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: var(--space-3);
+}
+
+.compare-figure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-lg);
+    padding: var(--space-3) var(--space-4);
+    min-width: 0;
+}
+
+.compare-figure b {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    color: var(--ink);
+}
+
+.compare-figure-name,
+.compare-change,
+.compare-line {
+    font-family: var(--font-data);
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+}
+
+.compare-line { color: var(--ink-2); }
+
+.compare-card {
+    padding: var(--space-4);
+    margin-bottom: var(--space-6);
+}
+
+.compare-card h2,
+.compare-heat h2 { font-size: var(--text-md); margin: 0 0 var(--space-2); }
+
+.compare-note {
+    font-size: var(--text-sm);
+    color: var(--ink-3);
+    margin: 0 0 var(--space-3);
+}
+
+.week-bars {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    align-items: end;
+}
+
+.week-bar-pair {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.week-bar-stack {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 7rem;
+    width: 100%;
+    justify-content: center;
+}
+
+.week-bar {
+    width: 40%;
+    max-width: 0.9rem;
+    border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+
+.week-bar--a, .key--a { background: color-mix(in srgb, var(--ink-3) 55%, var(--card)); }
+.week-bar--b, .key--b { background: var(--teal); }
+.week-bar--none { height: 0; }
+
+.week-bar-label {
+    font-family: var(--font-data);
+    font-size: var(--text-dense);
+    color: var(--ink-3);
+}
+
+.compare-key {
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+    margin: var(--space-3) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+}
+
+.key {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: var(--r-sm);
+}
+
+.key--more { background: var(--teal); }
+.key--fewer { background: var(--coral); }
+
+.compare-heat {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+}
+
+.compare-diff { grid-column: 1 / -1; }
+
+/* Square cells across the full width grew to 60px; held to one term's grid
+   width, the three read at the same scale. */
+.compare-diff .heat-grid { max-width: 36rem; }
+
+.heat-cell--static { cursor: default; }
+.heat-cell--static:hover { outline: 0; }
+
+/* B against A: teal where B has more classes, coral where it has fewer,
+   in the heat grid's five bands. */
+.diff-cell[data-sign="more"][data-level="1"] { background: color-mix(in srgb, var(--teal) 18%, var(--card)); }
+.diff-cell[data-sign="more"][data-level="2"] { background: color-mix(in srgb, var(--teal) 38%, var(--card)); }
+.diff-cell[data-sign="more"][data-level="3"] { background: color-mix(in srgb, var(--teal) 60%, var(--card)); }
+.diff-cell[data-sign="more"][data-level="4"] { background: color-mix(in srgb, var(--teal) 80%, var(--card)); }
+.diff-cell[data-sign="more"][data-level="5"] { background: var(--teal); }
+.diff-cell[data-sign="fewer"][data-level="1"] { background: color-mix(in srgb, var(--coral) 18%, var(--card)); }
+.diff-cell[data-sign="fewer"][data-level="2"] { background: color-mix(in srgb, var(--coral) 38%, var(--card)); }
+.diff-cell[data-sign="fewer"][data-level="3"] { background: color-mix(in srgb, var(--coral) 60%, var(--card)); }
+.diff-cell[data-sign="fewer"][data-level="4"] { background: color-mix(in srgb, var(--coral) 80%, var(--card)); }
+.diff-cell[data-sign="fewer"][data-level="5"] { background: var(--coral); }
+
+table.compare-table { min-width: 0; }
+table.compare-table th[scope="row"] {
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink);
+    white-space: normal;
+}
+table.compare-table td { font-family: var(--font-data); white-space: nowrap; }
+
+@media (max-width: 620px) {
+    .compare-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compare-figures--three { grid-template-columns: minmax(0, 1fr); }
+    .compare-heat { grid-template-columns: minmax(0, 1fr); }
+    .week-bar-stack { height: 5rem; }
+}
+

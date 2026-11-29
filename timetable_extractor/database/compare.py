@@ -19,7 +19,9 @@ from typing import Any, Iterable
 import psycopg
 
 from timetable_extractor.database.explore_queries import (
+    DAY_END_HOUR,
     DAY_ORDER,
+    DAY_START_HOUR,
     REMOTE_ROOM_PREFIX,
     heat_class_key,
     heat_matrix,
@@ -244,6 +246,72 @@ def compare(a: Profile, b: Profile, a_label: str, b_label: str, at: str) -> Comp
     )
 
 
+# Shaped for the page (COMPARE-SPEC.md section 5)
+
+
+def difference_grid(difference: dict[tuple[str, int], int]) -> dict[str, Any]:
+    """
+    The heat difference as a dense day x hour grid, as `heat_grid` lays out
+    one term's: each cell's B minus A, whether B has more or fewer, and a
+    band from 1 to 5 scaled to the largest difference either way, so a
+    reader compares cells by eye rather than by a gradient.
+    """
+    hours = list(range(DAY_START_HOUR, DAY_END_HOUR + 1))
+    widest = max((abs(v) for v in difference.values()), default=0)
+
+    def cell(day: str, hour: int) -> dict[str, Any]:
+        value = difference.get((day, hour), 0)
+        level = 0 if not value or not widest else max(1, min(5, -(-abs(value) * 5 // widest)))
+        return {
+            "hour": hour,
+            "value": value,
+            "sign": "more" if value > 0 else "fewer" if value < 0 else "same",
+            "level": level,
+        }
+
+    rows = [{"day": day, "cells": [cell(day, h) for h in hours]} for day in DAY_ORDER]
+    return {"hours": hours, "rows": rows, "widest": widest}
+
+
+def week_bars(a: Iterable[int], b: Iterable[int]) -> list[dict[str, Any]]:
+    """
+    Classes by week for both terms, aligned on week number, each bar a share
+    of the busiest week either term has. A week only one term has (semester
+    2's week 13) shows the other as None rather than as an empty week.
+    """
+    a, b = list(a), list(b)
+    tallest = max(a + b, default=0) or 1
+    bars = []
+    for week in range(1, max(len(a), len(b)) + 1):
+        in_a = a[week - 1] if week <= len(a) else None
+        in_b = b[week - 1] if week <= len(b) else None
+        bars.append({
+            "week": week,
+            "a": in_a,
+            "b": in_b,
+            "a_pct": round(100 * in_a / tallest, 1) if in_a is not None else None,
+            "b_pct": round(100 * in_b / tallest, 1) if in_b is not None else None,
+        })
+    return bars
+
+
+#: Rows a side-by-side table keeps last, whatever their size.
+TRAILING_ROWS = ("Other", NO_FACULTY)
+
+
+def side_by_side(a: dict[str, int], b: dict[str, int]) -> list[tuple[str, int, int]]:
+    """
+    Two count tables as one: (name, in A, in B), largest first by the two
+    together, with "Other" and the unfiled faculty last.
+    """
+    names = set(a) | set(b)
+    ordered = sorted(
+        names,
+        key=lambda n: (n in TRAILING_ROWS, -(a.get(n, 0) + b.get(n, 0)), n),
+    )
+    return [(name, a.get(name, 0), b.get(name, 0)) for name in ordered]
+
+
 __all__ = [
     "MIX_SIZE",
     "NO_FACULTY",
@@ -251,7 +319,10 @@ __all__ = [
     "Comparison",
     "Profile",
     "compare",
+    "difference_grid",
     "headline",
     "profile",
     "publication_rows",
+    "side_by_side",
+    "week_bars",
 ]
