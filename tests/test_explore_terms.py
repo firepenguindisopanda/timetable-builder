@@ -64,6 +64,10 @@ class FakeWarehouse:
             return {"rooms": ["FST C1"], "bookings": []}
         if name == "course_index":
             return []
+        if name == "overview":
+            return {"courses": 1, "sessions": 3, "rooms": 1, "staff": 0, "cross_confirmed": 0}
+        if name == "campus_heat":
+            return explore_router.eq.heat_grid({})
         raise AssertionError(f"unexpected query {name}")
 
 
@@ -360,3 +364,44 @@ def test_unsetting_the_flag_shows_the_term_again_without_a_restart(client, wareh
     monkeypatch.delenv("HIDDEN_TERMS")
     client.get("/explore/rooms")
     assert warehouse.terms_for("room_index") == [S1, S2]
+
+
+# Ways into the comparison (COMPARE-SPEC.md, phase 3)
+
+COMPARE_HREF = "/explore/compare?a=2026-27-s1&amp;b=2026-27-s2"
+
+
+def test_the_heat_card_offers_the_other_term_from_either_side(client):
+    html = client.get("/explore").text
+    assert f'href="{COMPARE_HREF}">Compare with Semester 2 2026/27</a>' in html
+    html = client.get("/explore", params={"term": "2026-27-s2"}).text
+    # Earlier term first, whichever term the page is in.
+    assert f'href="{COMPARE_HREF}">Compare with Semester 1 2026/27</a>' in html
+
+
+def test_the_switch_strip_ends_with_the_comparison(client):
+    html = client.get("/explore/rooms", params={"term": "2026-27-s2"}).text
+    switch = html.split('class="term-switch"', 1)[1].split("</nav>", 1)[0]
+    links = re.findall(r"<a [^>]*>[^<]*</a>", switch)
+    assert links[-1] == f'<a class="term-switch-compare" href="{COMPARE_HREF}">Compare terms</a>'
+    assert len(links) == 3
+
+
+def test_one_term_held_offers_no_comparison(client, warehouse):
+    warehouse.held = warehouse.held[:1]
+    html = client.get("/explore").text
+    assert "/explore/compare" not in html
+
+
+def test_a_hidden_term_offers_no_comparison(client, s2_hidden):
+    assert "/explore/compare" not in client.get("/explore").text
+    assert "/explore/compare" not in client.get("/explore/rooms").text
+
+
+def test_no_comparison_is_offered_with_the_warehouse_down(monkeypatch):
+    def down(fn, *args):
+        raise explore_router.ExplorerUnavailable("down")
+
+    monkeypatch.setattr(explore_router, "query", down)
+    explore_router.clear_cache()
+    assert explore_router.compare_link(S1) is None

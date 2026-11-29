@@ -345,6 +345,9 @@ body.explore {
     text-decoration: none;
 }
 
+/* The way to /explore/compare, set apart from the terms at the strip's end. */
+.term-switch a.term-switch-compare { margin-left: auto; }
+
 /* While the term shown is UWI's inspection copy. Amber, as the rail marks a
    timetable that may be behind: read with care, not alarm. */
 .term-note {
@@ -524,6 +527,7 @@ body.explore {
 
 .heat-head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
     gap: var(--space-4);
@@ -531,6 +535,17 @@ body.explore {
 }
 
 .heat-head h2 { font-size: var(--text-md); }
+
+.heat-compare {
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+/* The comparison's links in teal. `.explore a` outranks `.link-teal`, so
+   elsewhere in the explorer that class has always read as ink; these name
+   the selector to win, without recolouring every page's links. */
+.heat-head a.heat-compare,
+.compare a.link-teal { color: var(--teal); }
 
 .heat-head p {
     margin: var(--space-1) 0 0;
