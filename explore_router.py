@@ -453,6 +453,43 @@ def term_switch(
     ]
 
 
+def previous_term(held: list[tm.TermKey], term: tm.TermKey) -> tm.TermKey | None:
+    """
+    The held term just before `term`, or just after it when it is the first:
+    what `/explore/compare` sets against `b` when no `a` is named.
+    """
+    ordered = sorted(held)
+    before = [t for t in ordered if t < term]
+    after = [t for t in ordered if t > term]
+    if before:
+        return before[-1]
+    return after[0] if after else None
+
+
+def compare_link(term: tm.TermKey) -> dict[str, str] | None:
+    """
+    The way into `/explore/compare` from a page in `term`: that term against
+    its neighbour, earlier term first, as the page orders them.
+
+    None while one term is held (production, while `HIDDEN_TERMS` hides
+    semester 2) and when the warehouse is unreachable, so the heat card and
+    the switch strip offer no comparison that would say there is nothing to
+    compare (COMPARE-SPEC.md, phase 3).
+    """
+    try:
+        held = [entry["term"] for entry in held_terms()]
+    except ExplorerUnavailable:
+        return None
+    other = previous_term(held, term) if term in held else None
+    if other is None:
+        return None
+    a, b = sorted((other, term))
+    return {
+        "label": tm.label(other),
+        "href": f"/explore/compare?a={tm.slug(a)}&b={tm.slug(b)}",
+    }
+
+
 def term_stage(term: tm.TermKey) -> str | None:
     """`inspection` while the term's current publication is UWI's draft."""
     try:
@@ -590,6 +627,7 @@ def page_context(
         "terms": term_switch(request, term),
         "term_label": tm.label(term),
         "term_stage": term_stage(term),
+        "compare_link": compare_link(term),
         "total_weeks": tm.total_weeks(term),
         "day_order": eq.DAY_ORDER,
         "freshness": freshness_context(term),
@@ -800,19 +838,6 @@ async def changes_page(request: Request, term: tm.TermKey = Depends(term_param))
     )
 
 
-def previous_term(held: list[tm.TermKey], term: tm.TermKey) -> tm.TermKey | None:
-    """
-    The held term just before `term`, or just after it when it is the first:
-    what `/explore/compare` sets against `b` when no `a` is named.
-    """
-    ordered = sorted(held)
-    before = [t for t in ordered if t < term]
-    after = [t for t in ordered if t > term]
-    if before:
-        return before[-1]
-    return after[0] if after else None
-
-
 def _compare_publication(term: tm.TermKey, at: str) -> dict[str, Any] | None:
     return cached(
         term_key(f"publication:{at}", term), lambda: query(tm.publication_for, term, at)
@@ -884,6 +909,7 @@ async def compare_page(
         # take the reader off the page.
         "terms": None,
         "term_stage": None,
+        "compare_link": None,
         "at": at,
         "nothing": nothing,
     }

@@ -33,6 +33,9 @@
     {% for t in terms %}
     <a href="{{ t.href }}"{% if t.current %} aria-current="page"{% endif %}>{{ t.label }}</a>
     {% endfor %}
+    {# The two terms side by side (COMPARE-SPEC.md decision 2), at the end
+       of the strip so it does not read as a third term. #}
+    {% if compare_link %}<a class="term-switch-compare" href="{{ compare_link.href }}">Compare terms</a>{% endif %}
   </div>
 </nav>
 {% endif %}
