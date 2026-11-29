@@ -309,3 +309,54 @@ def test_an_unknown_term_on_the_builder_is_a_404_page(client):
     assert response.status_code == 404
     assert "text/html" in response.headers["content-type"]
     assert "No timetable is loaded for Semester 1 2027/28." in response.text
+
+
+# HIDDEN_TERMS: semester 2 loaded but kept off the site
+
+
+@pytest.fixture
+def s2_hidden(monkeypatch, after_semester_1):
+    """Past semester 1's teaching, when semester 2 would otherwise be the default."""
+    monkeypatch.setenv("HIDDEN_TERMS", "2026-27-s2")
+
+
+def test_a_hidden_term_is_never_the_default(client, warehouse, s2_hidden):
+    html = client.get("/explore/rooms").text
+    assert warehouse.terms_for("room_index") == [S1]
+    assert 'class="term-switch"' not in html
+    assert "inspection copy" not in html
+    assert explore_router.default_term() == S1
+
+
+def test_a_hidden_term_is_a_404_on_pages_and_the_api(client, s2_hidden):
+    assert client.get("/explore/rooms", params={"term": "2026-27-s2"}).status_code == 404
+    assert client.get("/calendar", params={"term": "2026-27-s2"}).status_code == 404
+    response = client.get(
+        "/api/timetable/sessions", params={"codes": "ACCT 1002", "term": "2026-27-s2"}
+    )
+    assert response.status_code == 404
+
+
+def test_the_builder_knows_nothing_of_a_hidden_term(client, s2_hidden):
+    """No switch, and no move to it for a student whose last term it was."""
+    html = client.get("/calendar").text
+    assert _script_value(html, "pageTerm") == "2026-27-s1"
+    assert _script_value(html, "heldTerms") == ["2026-27-s1"]
+    assert _script_value(html, "publicationTerms") == {"16": "2026-27-s1"}
+    assert 'class="term-switch term-switch--page"' not in html
+
+
+def test_a_hidden_term_is_not_the_default_with_the_warehouse_down(monkeypatch, s2_hidden):
+    def down(fn, *args):
+        raise explore_router.ExplorerUnavailable("down")
+
+    monkeypatch.setattr(explore_router, "query", down)
+    explore_router.clear_cache()
+    assert explore_router.default_term() == S1
+
+
+def test_unsetting_the_flag_shows_the_term_again_without_a_restart(client, warehouse, s2_hidden, monkeypatch):
+    client.get("/explore/rooms")
+    monkeypatch.delenv("HIDDEN_TERMS")
+    client.get("/explore/rooms")
+    assert warehouse.terms_for("room_index") == [S1, S2]

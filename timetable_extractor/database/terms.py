@@ -14,13 +14,23 @@ A term is `(academic_year, semester)`, the key `weeks.TERMS` and the
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 import psycopg
 
 from timetable_extractor.database.weeks import TERMS
+from timetable_extractor.observability import get_logger
+
+logger = get_logger("timetable.terms")
+
+#: Terms the site does not show, as slugs, comma-separated:
+#: `HIDDEN_TERMS=2026-27-s2`. Set in production on 29 Nov 2026 to keep the
+#: semester 2 inspection copy loaded in the warehouse but off the site until
+#: it is wanted. Unset, every loaded term shows.
+HIDDEN_TERMS_VAR = "HIDDEN_TERMS"
 
 #: (academic year, semester number), as `publications` files a publication.
 TermKey = tuple[str, int]
@@ -101,6 +111,31 @@ def label(term: TermKey, stage: str | None = None) -> str:
     return f"{text} (inspection copy)" if stage == "inspection" else text
 
 
+def hidden_terms(environ: Mapping[str, str] | None = None) -> frozenset[TermKey]:
+    """
+    The terms `HIDDEN_TERMS` names, which the site treats as not loaded.
+
+    Read on each call, so a test or a restarted process sees the current
+    value. A slug that does not parse is logged and skipped rather than
+    failing the site: a typo in the flag should show the term, which is
+    visible and fixable, not take every page down.
+    """
+    raw = (os.environ if environ is None else environ).get(HIDDEN_TERMS_VAR, "")
+    hidden = set()
+    for part in raw.split(","):
+        if not part.strip():
+            continue
+        term = parse_slug(part)
+        if term is None:
+            logger.warning(
+                "terms.hidden_unparsed",
+                extra={"event": "terms.hidden_unparsed", "value": part.strip()},
+            )
+            continue
+        hidden.add(term)
+    return frozenset(hidden)
+
+
 def choose_default(candidates: Iterable[TermKey], today: date) -> TermKey | None:
     """
     The term a page shows when nothing chose one (SEMESTERS-SPEC.md 7.1).
@@ -173,7 +208,9 @@ __all__ = [
     "TERM_PUBLICATION",
     "TermKey",
     "choose_default",
+    "HIDDEN_TERMS_VAR",
     "held_terms",
+    "hidden_terms",
     "publication_terms",
     "in_term",
     "label",
