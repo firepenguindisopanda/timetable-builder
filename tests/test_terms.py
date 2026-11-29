@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from timetable_extractor.database import changes, explore_queries, free_rooms, queries
+from timetable_extractor.database import changes, compare, explore_queries, free_rooms, queries
 from timetable_extractor.database import terms as tm
 from timetable_extractor.database.weeks import TERMS
 
@@ -116,7 +116,7 @@ def test_the_filter_names_the_view_columns():
 # Nothing reads the single-term views
 
 
-@pytest.mark.parametrize("module", [explore_queries, free_rooms, queries, changes])
+@pytest.mark.parametrize("module", [explore_queries, free_rooms, queries, changes, compare])
 def test_no_query_reads_the_default_terms_views(module):
     """
     `current_sessions` and `latest_publication` are the default term's. A

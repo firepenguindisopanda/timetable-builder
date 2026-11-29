@@ -398,7 +398,7 @@ def day_distribution(conn: psycopg.Connection, term: TermKey) -> dict[str, Any]:
 REMOTE_ROOM_PREFIX = "remote"
 
 
-def _heat_class_key(row: dict[str, Any]) -> tuple:
+def heat_class_key(row: dict[str, Any]) -> tuple:
     """
     One teaching event, however many rows store it.
 
@@ -406,7 +406,8 @@ def _heat_class_key(row: dict[str, Any]) -> tuple:
     course, and one that lists several rooms as one row per room, so a single
     lab could be ten rows. Rows from the same block at the same time are one
     class: the rule `merge_block_rooms` already applies for the builder. A row
-    with no block text never merges.
+    with no block text never merges. Public so `compare.py` counts a class
+    exactly as the heat grid does.
     """
     if not row.get("raw_text"):
         return ("row", row["id"])
@@ -442,7 +443,7 @@ def heat_matrix(
         room = (row.get("room") or "").strip().lower()
         if room.startswith(REMOTE_ROOM_PREFIX):
             continue
-        classes.setdefault(_heat_class_key(row), row)
+        classes.setdefault(heat_class_key(row), row)
 
     weeks = range(1, weeks_in_term + 1)
     per_week: dict[int, dict[tuple[str, int], int]] = {w: {} for w in weeks}
@@ -1054,6 +1055,7 @@ __all__ = [
     "campus_heat",
     "heat_grid",
     "heat_matrix",
+    "heat_class_key",
     "course_index",
     "course_codes",
     "course_detail",
