@@ -1,0 +1,208 @@
+{% extends "explore_base.html" %}
+
+{% block title %}Compare terms{% endblock %}
+{% block description %}Two UWI St. Augustine teaching terms side by side: how busy each is, when, and how the mix of classes differs.{% endblock %}
+
+{% macro pct(value) -%}
+{%- if value is none -%}–{%- else -%}{{ '%+.1f' | format(value * 100) }}%{%- endif -%}
+{%- endmacro %}
+
+{% macro published(side) -%}
+publication {{ side.publication.id }}
+{%- if side.publication.published_at %}, UWI's {% if side.publication.stage == 'inspection' %}inspection copy{% else %}timetable{% endif %} of
+<time data-ts="{{ side.publication.published_at.isoformat() }}" data-format="date">{{ side.publication.published_at | long_date }}</time>{%- endif -%}
+{%- endmacro %}
+
+{% macro heat(grid, label) %}
+<div class="heat-grid" role="img" aria-label="{{ label }}: classes on campus each hour of a typical week, busiest {{ grid.peak }}">
+  <div></div>
+  {%- for hour in grid.hours %}<div class="heat-hour">{{ '%02d' | format(hour) }}</div>{%- endfor %}
+  {%- for row in grid.rows %}
+  <div class="heat-day">{{ row.day[:3] }}</div>
+    {%- for cell in row.cells %}
+    <span class="heat-cell heat-cell--static" data-level="{{ cell.level }}"
+          title="{{ row.day }} {{ '%02d' | format(cell.hour) }}:00 - {{ cell.count }} class{{ 'es' if cell.count != 1 }}"></span>
+    {%- endfor %}
+  {%- endfor %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="shell compare">
+
+  <header class="detail-head">
+    <p class="eyebrow">Compare terms</p>
+    {% if nothing %}
+    <h1>Nothing to compare yet</h1>
+    <p class="detail-sub">
+      Only one term's timetable is published here at the moment. When the next
+      term's is, this page sets the two side by side.
+      <a class="link-teal" href="/explore">Back to the courses</a>
+    </p>
+    {% else %}
+    <h1>{{ a.label }} and {{ b.label }}</h1>
+    <p class="compare-headline">{{ comparison.headline }}</p>
+    <p class="detail-sub">
+      {{ a.label }}: {{ published(a) }}.<br>
+      {{ b.label }}: {{ published(b) }}.
+    </p>
+    <p class="detail-sub compare-point">
+      {% if at == 'first' %}
+      Each term as UWI first published it, before teaching began: a timetable
+      that has run has lost the classes that never did, so it is not set
+      against one that has not.
+      {% else %}
+      Each term as it stands now.
+      {% endif %}
+      {% if other_href %}
+      <a class="link-teal" href="{{ other_href }}">Compare {{ 'as each stands now' if other_at == 'current' else 'as first published' }}</a>
+      {% endif %}
+      {% for side in (a, b) if side.one_publication %}
+      {{ side.label }} has one publication so far, so it reads the same either way.
+      {% endfor %}
+    </p>
+    {% endif %}
+  </header>
+
+  {% if not nothing %}
+
+  {% if draft %}
+  <p class="term-note-inline" role="note">
+    <b>One side is UWI's inspection copy,</b> a draft published for checking.
+    Its classes may still move and many of its rooms are still to be advised,
+    so read its figures as the plan, not the term as it will run.
+  </p>
+  {% endif %}
+
+  <section class="compare-figures" aria-label="Headline figures">
+    {% set c = comparison %}
+    {% for name, va, vb, change in [
+         ("Classes in a typical week", c.a.classes_per_week, c.b.classes_per_week, c.classes_change),
+         ("Class hours a week", c.a.class_hours_per_week, c.b.class_hours_per_week, c.class_hours_change),
+       ] %}
+    <div class="compare-figure">
+      <span class="compare-figure-name">{{ name }}</span>
+      <span class="compare-pair"><b>{{ "{:,}".format(va | round | int) }}</b> <span aria-hidden="true">→</span><span class="visually-hidden">to</span> <b>{{ "{:,}".format(vb | round | int) }}</b></span>
+      <span class="compare-change">{{ pct(change) }}</span>
+    </div>
+    {% endfor %}
+    <div class="compare-figure">
+      <span class="compare-figure-name">Busiest hour</span>
+      {% for p in (c.a, c.b) %}
+      <span class="compare-line">{% if p.busiest %}{{ p.busiest[0][:3] }} {{ '%02d' | format(p.busiest[1]) }}:00 &middot; {{ p.busiest[2] }} classes{% else %}none{% endif %}</span>
+      {% endfor %}
+    </div>
+    <div class="compare-figure">
+      <span class="compare-figure-name">Rooms used</span>
+      <span class="compare-pair"><b>{{ c.a.rooms_used }}</b> <span aria-hidden="true">→</span><span class="visually-hidden">to</span> <b>{{ c.b.rooms_used }}</b></span>
+      <span class="compare-change">{{ pct((c.b.rooms_used - c.a.rooms_used) / c.a.rooms_used if c.a.rooms_used else none) }}</span>
+    </div>
+  </section>
+
+  <section class="card compare-card" aria-labelledby="weeksTitle">
+    <h2 id="weeksTitle">Classes by teaching week</h2>
+    <p class="compare-note">Each pair of bars is one teaching week. A term with
+      more weeks shows its last ones alone.</p>
+    <div class="week-bars" role="img"
+         aria-label="Classes running each week: {{ a.label }} {{ comparison.a.classes_by_week | join(', ') }}; {{ b.label }} {{ comparison.b.classes_by_week | join(', ') }}">
+      {% for bar in bars %}
+      <div class="week-bar-pair">
+        <div class="week-bar-stack">
+          {% if bar.a is not none %}<span class="week-bar week-bar--a" style="height: {{ bar.a_pct }}%" title="{{ a.label }}, week {{ bar.week }}: {{ bar.a }} classes"></span>{% else %}<span class="week-bar week-bar--none"></span>{% endif %}
+          {% if bar.b is not none %}<span class="week-bar week-bar--b" style="height: {{ bar.b_pct }}%" title="{{ b.label }}, week {{ bar.week }}: {{ bar.b }} classes"></span>{% else %}<span class="week-bar week-bar--none"></span>{% endif %}
+        </div>
+        <span class="week-bar-label">{{ bar.week }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="compare-key"><span class="key key--a"></span>{{ a.label }} <span class="key key--b"></span>{{ b.label }}</p>
+  </section>
+
+  <section class="compare-heat" aria-label="When the campus is busy">
+    <div class="card heat-card">
+      <h2>{{ a.label }}</h2>
+      {{ heat(heat_a, a.label) }}
+    </div>
+    <div class="card heat-card">
+      <h2>{{ b.label }}</h2>
+      {{ heat(heat_b, b.label) }}
+    </div>
+    <div class="card heat-card compare-diff">
+      <h2>Difference</h2>
+      <p class="compare-note">Classes on campus in each hour, {{ b.label }} against {{ a.label }}.</p>
+      <div class="heat-grid" role="img" aria-label="Hours busier and quieter in {{ b.label }} than in {{ a.label }}">
+        <div></div>
+        {%- for hour in difference.hours %}<div class="heat-hour">{{ '%02d' | format(hour) }}</div>{%- endfor %}
+        {%- for row in difference.rows %}
+        <div class="heat-day">{{ row.day[:3] }}</div>
+          {%- for cell in row.cells %}
+          <span class="heat-cell heat-cell--static diff-cell" data-sign="{{ cell.sign }}" data-level="{{ cell.level }}"
+                title="{{ row.day }} {{ '%02d' | format(cell.hour) }}:00 - {{ '%+d' | format(cell.value) }} class{{ 'es' if cell.value | abs != 1 }}"></span>
+          {%- endfor %}
+        {%- endfor %}
+      </div>
+      <p class="compare-key"><span class="key key--more"></span>More in {{ b.label }} <span class="key key--fewer"></span>Fewer &middot; up to {{ difference.widest }} either way</p>
+    </div>
+  </section>
+
+  <section class="card compare-card" aria-labelledby="coursesTitle">
+    <h2 id="coursesTitle">Courses</h2>
+    <div class="compare-figures compare-figures--three">
+      <div class="compare-figure">
+        <span class="compare-figure-name">In both</span>
+        <b>{{ "{:,}".format(comparison.in_both | length) }}</b>
+      </div>
+      <div class="compare-figure">
+        <span class="compare-figure-name">{{ a.label }} only</span>
+        <b>{{ "{:,}".format(comparison.a_only | length) }}</b>
+        <a class="link-teal" href="{{ a.courses_href }}">Its courses</a>
+      </div>
+      <div class="compare-figure">
+        <span class="compare-figure-name">{{ b.label }} only</span>
+        <b>{{ "{:,}".format(comparison.b_only | length) }}</b>
+        <a class="link-teal" href="{{ b.courses_href }}">Its courses</a>
+      </div>
+    </div>
+    <p class="compare-note">Matched by published code, so a course that changed
+      its code counts as one ending and one starting.</p>
+  </section>
+
+  {% for title, rows, unit in [
+       ("Classes by type", mix, "classes"),
+       ("Courses by faculty", faculties, "courses"),
+     ] %}
+  <section class="card compare-card" aria-label="{{ title }}">
+    <h2>{{ title }}</h2>
+    <div class="table-wrap">
+      <table class="sessions compare-table">
+        <thead><tr><th scope="col"></th><th scope="col">{{ a.label }}</th><th scope="col">{{ b.label }}</th><th scope="col">Change</th></tr></thead>
+        <tbody>
+        {% for name, va, vb in rows %}
+          <tr><th scope="row">{{ name }}</th><td>{{ "{:,}".format(va) }}</td><td>{{ "{:,}".format(vb) }}</td><td>{{ '%+d' | format(vb - va) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endfor %}
+
+  <section class="card compare-card" aria-labelledby="completeTitle">
+    <h2 id="completeTitle">How complete each timetable is</h2>
+    <div class="table-wrap">
+      <table class="sessions compare-table">
+        <thead><tr><th scope="col"></th><th scope="col">{{ a.label }}</th><th scope="col">{{ b.label }}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">No room yet, or "to be advised"</th><td>{{ '%.1f' | format(comparison.a.room_missing_share * 100) }}%</td><td>{{ '%.1f' | format(comparison.b.room_missing_share * 100) }}%</td></tr>
+          <tr><th scope="row">Taught remotely</th><td>{{ '%.1f' | format(comparison.a.remote_share * 100) }}%</td><td>{{ '%.1f' | format(comparison.b.remote_share * 100) }}%</td></tr>
+          <tr><th scope="row">A lecturer named</th><td>{{ '%.1f' | format(comparison.a.staff_named_share * 100) }}%</td><td>{{ '%.1f' | format(comparison.b.staff_named_share * 100) }}%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="compare-note">Every figure above counts what UWI published. A term
+      with more rooms still to be advised will look quieter in some rooms than it
+      will be.</p>
+  </section>
+
+  {% endif %}
+</div>
+{% endblock %}

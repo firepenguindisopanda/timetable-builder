@@ -217,3 +217,29 @@ def test_rows_are_read_by_publication_id():
     sql, params = conn.statements[0]
     assert "WHERE s.publication_id = %s" in sql
     assert params == (16,)
+
+
+# Shaped for the page
+
+
+def test_the_difference_grid_bands_both_ways_against_the_widest():
+    grid = cmp.difference_grid({("Monday", 9): 4, ("Tuesday", 10): -2, ("Friday", 8): 0})
+    cells = {(r["day"], c["hour"]): c for r in grid["rows"] for c in r["cells"]}
+    assert grid["widest"] == 4
+    assert cells[("Monday", 9)] == {"hour": 9, "value": 4, "sign": "more", "level": 5}
+    assert cells[("Tuesday", 10)]["sign"] == "fewer" and cells[("Tuesday", 10)]["level"] == 3
+    assert cells[("Friday", 8)]["sign"] == "same" and cells[("Friday", 8)]["level"] == 0
+    assert len(grid["rows"]) == 7 and grid["hours"][0] == 8
+
+
+def test_week_bars_align_weeks_and_leave_a_missing_week_empty():
+    bars = cmp.week_bars([50, 100], [100, 80, 40])
+    assert bars[0] == {"week": 1, "a": 50, "b": 100, "a_pct": 50.0, "b_pct": 100.0}
+    assert bars[2] == {"week": 3, "a": None, "b": 40, "a_pct": None, "b_pct": 40.0}
+
+
+def test_side_by_side_puts_other_and_no_faculty_last():
+    rows = cmp.side_by_side({"Lecture": 5, "Other": 50}, {"Lab": 9, cmp.NO_FACULTY: 99})
+    # Both trailing rows come after every named one, larger first.
+    assert [name for name, _, _ in rows] == ["Lab", "Lecture", cmp.NO_FACULTY, "Other"]
+    assert rows[0] == ("Lab", 0, 9)

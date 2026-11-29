@@ -31,6 +31,7 @@ import static_version
 from timetable_extractor import ics
 from timetable_extractor import subscription as sub
 from timetable_extractor.database import changes as cq
+from timetable_extractor.database import compare as cmp
 from timetable_extractor.database import explore_queries as eq
 from timetable_extractor.database import free_rooms as fr
 from timetable_extractor.database import terms as tm
@@ -796,6 +797,133 @@ async def changes_page(request: Request, term: tm.TermKey = Depends(term_param))
             # back link would come and go for reasons a student cannot see.
             from_calendar=request.query_params.get("from") == "calendar",
         ),
+    )
+
+
+def previous_term(held: list[tm.TermKey], term: tm.TermKey) -> tm.TermKey | None:
+    """
+    The held term just before `term`, or just after it when it is the first:
+    what `/explore/compare` sets against `b` when no `a` is named.
+    """
+    ordered = sorted(held)
+    before = [t for t in ordered if t < term]
+    after = [t for t in ordered if t > term]
+    if before:
+        return before[-1]
+    return after[0] if after else None
+
+
+def _compare_publication(term: tm.TermKey, at: str) -> dict[str, Any] | None:
+    return cached(
+        term_key(f"publication:{at}", term), lambda: query(tm.publication_for, term, at)
+    )
+
+
+def _compare_profile(term: tm.TermKey, publication: dict[str, Any]) -> cmp.Profile:
+    """
+    One publication's measures, cached by publication and revision: a term's
+    first publication never changes and its current one changes only on a
+    load, while `--replace` bumps the revision, so a stale profile cannot be
+    served (COMPARE-SPEC.md section 6).
+    """
+    key = f"compare:{publication['id']}:{publication['load_revision']}"
+    return cached(
+        key,
+        lambda: cmp.profile(
+            query(cmp.publication_rows, publication["id"]), tm.total_weeks(term)
+        ),
+    )
+
+
+@router.get("/compare", include_in_schema=False)
+async def compare_page(
+    request: Request,
+    a: str | None = None,
+    b: str | None = None,
+    at: str = "first",
+):
+    """
+    Two terms side by side: how busy each is and how they differ.
+
+    Both read at the same point, `first` (as first published) unless `at`
+    says `current`: semester 1 as it stood in November made the semester 2
+    draft look 2% busier, and as first published it is 1.4% quieter
+    (COMPARE-SPEC.md section 2). With one term held, which is production
+    while `HIDDEN_TERMS` hides semester 2, the page says there is nothing to
+    compare yet.
+    """
+    if at not in tm.POINTS:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"There is no comparison '{at}'. Compare 'first' (each term as "
+                "first published) or 'current' (each as it stands)."
+            ),
+        )
+    term_b = resolve_term(b)
+    term_a = resolve_term(a) if a else None
+    try:
+        if term_a is None:
+            term_a = previous_term([e["term"] for e in held_terms()], term_b)
+        nothing = term_a is None or term_a == term_b
+        if not nothing:
+            pub_a = _compare_publication(term_a, at)
+            pub_b = _compare_publication(term_b, at)
+            nothing = pub_a is None or pub_b is None
+        if not nothing:
+            other = "current" if at == "first" else "first"
+            other_a = _compare_publication(term_a, other)
+            other_b = _compare_publication(term_b, other)
+            profile_a = _compare_profile(term_a, pub_a)
+            profile_b = _compare_profile(term_b, pub_b)
+    except ExplorerUnavailable as exc:
+        return _unavailable(request, "explore", str(exc))
+
+    context: dict[str, Any] = {
+        # The comparison names its own terms; a switch to one term would
+        # take the reader off the page.
+        "terms": None,
+        "term_stage": None,
+        "at": at,
+        "nothing": nothing,
+    }
+    if not nothing:
+        label_a, label_b = tm.label(term_a), tm.label(term_b)
+        comparison = cmp.compare(profile_a, profile_b, label_a, label_b, at)
+
+        def side(term, label, publication, other_publication):
+            return {
+                "label": label,
+                "slug": tm.slug(term),
+                "publication": publication,
+                "one_publication": other_publication and other_publication["id"] == publication["id"],
+                "courses_href": "/explore" + term_query(term),
+            }
+
+        sides = [side(term_a, label_a, pub_a, other_a), side(term_b, label_b, pub_b, other_b)]
+        changes_at_other = not all(s["one_publication"] for s in sides)
+        context.update(
+            a=sides[0],
+            b=sides[1],
+            comparison=comparison,
+            heat_a=eq.heat_grid(profile_a.heat),
+            heat_b=eq.heat_grid(profile_b.heat),
+            difference=cmp.difference_grid(comparison.heat_difference),
+            bars=cmp.week_bars(profile_a.classes_by_week, profile_b.classes_by_week),
+            mix=cmp.side_by_side(profile_a.activity_mix, profile_b.activity_mix),
+            faculties=cmp.side_by_side(profile_a.faculties, profile_b.faculties),
+            draft=any(s["publication"]["stage"] == "inspection" for s in sides),
+            other_at=other,
+            other_href=(
+                f"/explore/compare?a={sides[0]['slug']}&b={sides[1]['slug']}&at={other}"
+                if changes_at_other else None
+            ),
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="explore/compare.html",
+        context=page_context(request, "explore", term_b, **context),
     )
 
 
