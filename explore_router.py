@@ -315,13 +315,29 @@ def term_key(name: str, term: tm.TermKey) -> str:
 
 
 def held_terms() -> list[dict[str, Any]]:
-    """Every term with a loaded publication, cached like the pages' queries."""
-    return cached("terms", lambda: query(tm.held_terms))
+    """
+    Every term with a loaded publication the site shows, cached like the
+    pages' queries.
+
+    A term named in `HIDDEN_TERMS` is left out here and so everywhere: it is
+    not in the switch, cannot become the default, and `?term=` to it is a
+    404, while its publication stays loaded in the warehouse. Every page,
+    route and the builder read their terms through this function.
+    """
+    hidden = tm.hidden_terms()
+    held = cached("terms", lambda: query(tm.held_terms))
+    return [entry for entry in held if entry["term"] not in hidden]
 
 
 def publication_terms() -> dict[int, tm.TermKey]:
-    """Every loaded publication's term, by id (`terms.publication_terms`)."""
-    return cached("publication_terms", lambda: query(tm.publication_terms))
+    """
+    Every loaded publication's term, by id (`terms.publication_terms`),
+    without hidden terms: a subscription or saved timetable from one is
+    served the default term rather than a term the site does not show.
+    """
+    hidden = tm.hidden_terms()
+    found = cached("publication_terms", lambda: query(tm.publication_terms))
+    return {pid: term for pid, term in found.items() if term not in hidden}
 
 
 def campus_today() -> date:
@@ -337,15 +353,17 @@ def default_term() -> tm.TermKey:
     the default. With the warehouse unreachable it is chosen from `TERMS`
     alone, which gives the same answer whenever every dated term is loaded,
     rather than failing a page that would only report the outage anyway.
+    A hidden term is never the default, in either case.
     """
     today = campus_today()
     try:
         held = [entry["term"] for entry in held_terms()]
     except ExplorerUnavailable:
         held = []
+    shown = [term for term in TERMS if term not in tm.hidden_terms()]
     return (
         tm.choose_default(held, today)
-        or tm.choose_default(TERMS, today)
+        or tm.choose_default(shown, today)
         or tm.LEGACY_TERM
     )
 

@@ -208,3 +208,16 @@ def test_a_since_from_another_term_is_not_diffed_across_terms():
     sql, params = conn.statements[0]
     assert "academic_year = %(year)s AND semester = %(semester)s" in sql
     assert params == {"year": "2026/2027", "semester": 2, "id": 16}
+
+
+# HIDDEN_TERMS, the flag that keeps a loaded term off the site
+
+
+def test_the_flag_names_terms_by_slug():
+    assert tm.hidden_terms({}) == frozenset()
+    assert tm.hidden_terms({"HIDDEN_TERMS": "2026-27-s2"}) == {S2}
+    assert tm.hidden_terms({"HIDDEN_TERMS": " 2026-27-s2 , 2026-27-S1,"}) == {S1, S2}
+
+
+def test_a_typo_in_the_flag_hides_nothing_rather_than_failing():
+    assert tm.hidden_terms({"HIDDEN_TERMS": "semester2, 2026-27-s9x"}) == frozenset()
