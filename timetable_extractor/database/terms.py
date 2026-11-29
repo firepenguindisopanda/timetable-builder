@@ -180,6 +180,57 @@ def held_terms(conn: psycopg.Connection) -> list[dict[str, Any]]:
         ]
 
 
+#: Where in a term's life a comparison reads it (COMPARE-SPEC.md section 3):
+#: its earliest loaded publication, or its current one.
+POINTS = ("first", "current")
+
+
+def publication_for(
+    conn: psycopg.Connection, term: TermKey, at: str
+) -> dict[str, Any] | None:
+    """
+    The term's publication at a point, with what a page needs to name it.
+
+    `first` is the earliest loaded publication of the term: the timetable as
+    planned before teaching. `current` is the one `term_publication` serves.
+    Comparing semester 1's current publication with semester 2's draft read
+    semester 2 as 2% busier; as first published it is 1.4% quieter, because
+    semester 1 lost 155 classes as the term ran. So a comparison names its
+    point, and reads both terms at the same one.
+
+    `{id, load_revision, published_at, stage}`, or None when the term has no
+    loaded publication. Unloaded rows are skipped, as `term_publication`
+    skips them.
+    """
+    if at not in POINTS:
+        raise ValueError(f"no point {at!r}; one of {POINTS}")
+    source = (
+        "term_publication" if at == "current"
+        else "(SELECT * FROM publications WHERE load_revision > 0) p"
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT id, load_revision, published_at, stage
+              FROM {source}
+             WHERE academic_year = %(year)s AND semester = %(semester)s
+             ORDER BY COALESCE(published_at, discovered_at), id
+             LIMIT 1
+            """,
+            params(term),
+        )
+        row = cur.fetchone()
+    if row is None:
+        return None
+    publication_id, revision, published_at, stage = row
+    return {
+        "id": publication_id,
+        "load_revision": revision,
+        "published_at": published_at,
+        "stage": stage,
+    }
+
+
 def publication_terms(conn: psycopg.Connection) -> dict[int, TermKey]:
     """
     Every loaded publication's term, by id.
@@ -211,6 +262,8 @@ __all__ = [
     "HIDDEN_TERMS_VAR",
     "held_terms",
     "hidden_terms",
+    "POINTS",
+    "publication_for",
     "publication_terms",
     "in_term",
     "label",
