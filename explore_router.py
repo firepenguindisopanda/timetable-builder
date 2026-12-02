@@ -1234,7 +1234,7 @@ async def clashes_page(
     return templates.TemplateResponse(
         request=request,
         name="explore/clashes.html",
-        context=page_context(request, "explore", term, **context),
+        context=page_context(request, "clashes", term, **context),
     )
 
 
@@ -1280,7 +1280,7 @@ async def clash_rooms_page(request: Request, term: tm.TermKey = Depends(term_par
         request=request,
         name="explore/clash_rooms.html",
         context=page_context(
-            request, "explore", term,
+            request, "clashes", term,
             rooms=rooms,
             total=len(held["rooms"]),
             unplaced=held["unplaced"],
@@ -1376,7 +1376,7 @@ async def clash_history_page(
         request=request,
         name="explore/clash_history.html",
         context=page_context(
-            request, "explore", term_b,
+            request, "clashes", term_b,
             histories=histories, side=side, at=at,
             # The page names its own terms, as the comparison does.
             terms=None, term_stage=None, compare_link=None,
