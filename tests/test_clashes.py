@@ -300,7 +300,36 @@ def test_shared_and_clear_pairs_add_no_pressure():
     assert cl.slot_pressure(groups, cl.neighbourhood_verdicts(groups)) == {}
 
 
+# Detail
+
+
+def test_overlapping_lists_each_touching_pair_in_timetable_order():
+    rows = [row(1, day="Wednesday"), row(2, type="Lab"),
+            row(3, course="COMP 2602"), row(4, course="COMP 2602", day="Wednesday")]
+    groups = cl.sittings(rows)
+    pairs = cl.overlapping(groups["COMP 2601"], groups["COMP 2602"])
+    assert [(a.ids, b.ids) for a, b in pairs] == [((2,), (3,)), ((1,), (4,))]
+
+
 # Reading
+
+
+def test_codes_resolve_as_typed(monkeypatch):
+    class Connection:
+        def cursor(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(cl, "find_published_code",
+                        lambda cur, raw: {"comp2601": "COMP 2601"}.get(raw.lower()))
+    assert cl.resolve_codes(Connection(), ["COMP2601", "NOPE 1"]) == {
+        "COMP2601": "COMP 2601", "NOPE 1": None,
+    }
 
 
 def test_rows_are_read_by_publication_id():

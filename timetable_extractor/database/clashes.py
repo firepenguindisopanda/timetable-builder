@@ -38,6 +38,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import psycopg
 
+from timetable_extractor.database.courses import find_published_code
 from timetable_extractor.database.explore_queries import heat_class_key
 from timetable_extractor.database.free_rooms import is_study_space
 from timetable_extractor.database.records import DAY_ORDER
@@ -149,6 +150,18 @@ def clash_rows(conn: psycopg.Connection, publication_id: int) -> list[dict[str, 
         )
         columns = [c.name for c in cur.description or ()]
         return [dict(zip(columns, row)) for row in cur.fetchall()]
+
+
+def resolve_codes(conn: psycopg.Connection, raws: Sequence[str]) -> dict[str, str | None]:
+    """
+    Each code as typed, to its published code or None (`find_published_code`).
+
+    `find_published_code` searches every term's courses, so a code resolving
+    here may still have no classes in the term asked about; the page checks
+    that against the publication's sittings and says "not offered this term".
+    """
+    with conn.cursor() as cur:
+        return {raw: find_published_code(cur, raw) for raw in raws}
 
 
 def _weekly(row: Mapping[str, Any]) -> bool:
@@ -272,9 +285,17 @@ def clash_free_choice(
     return choice + found
 
 
+def overlapping(
+    x: Sequence[Sequence[Sitting]], y: Sequence[Sequence[Sitting]]
+) -> list[tuple[Sitting, Sitting]]:
+    """Every pair of sittings, one from each course, that overlap, in timetable order."""
+    pairs = [(a, b) for a in _flat(x) for b in _flat(y) if overlaps(a, b)]
+    return sorted(pairs, key=lambda p: (p[0].order(), p[1].order()))
+
+
 def pair_verdict(x: Sequence[Sequence[Sitting]], y: Sequence[Sequence[Sitting]]) -> str:
     """`clear`, `shared`, `avoidable` or `unavoidable` (CLASH-SPEC.md section 4)."""
-    touching = [(a, b) for a in _flat(x) for b in _flat(y) if overlaps(a, b)]
+    touching = overlapping(x, y)
     if not touching:
         return CLEAR
     if all(a.key == b.key for a, b in touching):

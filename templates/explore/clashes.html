@@ -1,0 +1,168 @@
+{% extends "explore_base.html" %}
+
+{% block title %}{{ heading or "Course clashes" }}{% endblock %}
+{% block description %}Which UWI St. Augustine courses clash: every pair in a subject and level, or in a list you name, and whether both can be taken.{% endblock %}
+
+{#
+  The grid's glyphs. Each cell also carries its verdict in words (aria-label
+  and title) and in a key, so the grid reads without colour.
+#}
+{% set glyphs = {'clear': '', 'shared': '=', 'avoidable': '!', 'unavoidable': '×'} %}
+
+{% macro sitting(s, with_course=false) -%}
+<span class="clash-sitting">
+  {%- if with_course %}<b>{{ s.course }}</b> {% endif -%}
+  {{ s.type }}, {{ s.when }}
+  <span class="clash-weeks">{{ s.weeks }}</span>
+  {%- if s.rooms %} <span class="muted">{{ s.rooms | join(', ') }}</span>{% endif -%}
+</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="shell clashes">
+
+  <header class="detail-head">
+    <p class="eyebrow">Clashes</p>
+    {% if mode == 'picker' %}
+    <h1>Which courses clash</h1>
+    <p class="detail-sub">
+      Pick a subject and level to see every pair of its courses, or name your
+      own list. Each pair is marked by whether both can be taken: clear, a
+      clash you can work around by choosing other sittings, or one you cannot.
+    </p>
+    {% else %}
+    <h1>{{ heading }}</h1>
+    <p class="detail-sub">
+      <a class="link-teal" href="/explore/clashes{{ term_q }}">Choose other courses</a>
+    </p>
+    {% endif %}
+  </header>
+
+  <p class="clash-caveat" role="note">
+    Courses in the same subject and level are not necessarily taken together,
+    and some clashes are deliberate: electives offered as alternatives.
+    Assumes one lecture, lab and tutorial each, and counts weekly classes only,
+    not tests or make-up sessions.
+  </p>
+
+  <form class="clash-form" method="get" action="/explore/clashes">
+    {% if term_q %}<input type="hidden" name="term" value="{{ term }}">{% endif %}
+    <label for="clash-courses">Your courses</label>
+    <div class="clash-form-row">
+      <input id="clash-courses" name="courses" type="text" autocomplete="off"
+             placeholder="COMP 2601, MATH 2401, COMP 2603" value="{{ courses_typed }}">
+      <button type="submit" class="btn-reset">Check</button>
+    </div>
+  </form>
+
+  {% if mode == 'picker' %}
+  <section class="clash-hoods" aria-label="Subjects and levels">
+    {% if hoods %}
+    <ul>
+      {% for h in hoods %}
+      <li>
+        <a class="link-teal" href="/explore/clashes?subject={{ h.subject }}&amp;level={{ h.level }}{{ term_q | replace('?', '&') }}">{{ h.subject }} {{ h.level }}000</a>
+        <span class="muted">{{ h.courses }} courses{% if h.unavoidable %},
+          <span class="clash-count">{{ h.unavoidable }} pair{{ 's' if h.unavoidable != 1 }} cannot be taken together</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No courses with weekly classes are published for this term.</p>
+    {% endif %}
+  </section>
+
+  {% else %}
+
+  {% if not_offered %}
+  <p class="clash-missing">
+    <b>Not offered this term:</b> {{ not_offered | join(', ') }}.
+  </p>
+  {% endif %}
+
+  {% if mode == 'neighbourhood' and course_count == 0 %}
+  <p class="muted">No {{ neighbourhood[0] }} {{ neighbourhood[1] }}000-level courses have weekly classes this term.</p>
+  {% elif too_many %}
+  <p class="clash-missing">
+    That is {{ course_count }} courses; the grid draws at most {{ grid_limit }}.
+    Name the ones you are choosing between in the box above.
+  </p>
+  {% elif not matrix %}
+  <p class="muted">A clash needs at least two courses with weekly classes this term.</p>
+  {% else %}
+
+  {% if matrix.without_classes %}
+  <p class="muted">{{ matrix.without_classes | join(', ') }}: no weekly classes this term.</p>
+  {% endif %}
+
+  <ul class="clash-key" aria-label="Key">
+    {% for verdict in ['unavoidable', 'avoidable', 'shared', 'clear'] %}
+    <li><span class="clash-swatch" data-verdict="{{ verdict }}" aria-hidden="true">{{ glyphs[verdict] }}</span>
+      {{ words[verdict] | capitalize }}{% if counts[verdict] %} <span class="muted">({{ counts[verdict] }})</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+
+  <div class="table-wrap clash-wrap">
+    <table class="clash-grid">
+      <caption class="visually-hidden">Every pair of {{ matrix.codes | length }} courses and whether both can be taken</caption>
+      <thead>
+        <tr>
+          <td></td>
+          {% for y in matrix.codes[1:] %}<th scope="col"><span>{{ y }}</span></th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for x in matrix.codes[:-1] %}
+        {% set row_index = loop.index0 %}
+        <tr>
+          <th scope="row">{{ x }}</th>
+          {% for y in matrix.codes[1:] %}
+          {% if loop.index0 < row_index %}
+          <td class="clash-blank"></td>
+          {% else %}
+          {% set v = matrix.verdict(x, y) %}
+          <td class="clash-cell" data-verdict="{{ v }}" data-pair="{{ x }}|{{ y }}" title="{{ x }} and {{ y }}: {{ words[v] }}">
+            {%- if v != 'clear' -%}
+            <a href="#{{ anchor(x, y) }}" aria-label="{{ x }} and {{ y }}: {{ words[v] }}">{{ glyphs[v] }}</a>
+            {%- else -%}
+            <span class="visually-hidden">{{ x }} and {{ y }}: {{ words[v] }}</span>
+            {%- endif -%}
+          </td>
+          {% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% for d in details %}
+  <section class="clash-detail card" id="{{ d.anchor }}" data-verdict="{{ d.verdict }}">
+    <h2><span class="clash-swatch" data-verdict="{{ d.verdict }}" aria-hidden="true">{{ glyphs[d.verdict] }}</span>
+      {{ d.x }} and {{ d.y }}: {{ d.words }}</h2>
+    {% if d.clashes %}
+    <table class="sessions clash-pairs">
+      <thead><tr><th scope="col">{{ d.x }}</th><th scope="col">{{ d.y }}</th></tr></thead>
+      <tbody>
+        {% for a, b in d.clashes %}
+        <tr><td>{{ sitting(a) }}</td><td>{{ sitting(b) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if d.shared %}
+    <p class="compare-note">Taught together in one class:</p>
+    <ul class="clash-list">{% for s in d.shared %}<li>{{ sitting(s) }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if d.choice %}
+    <p class="compare-note">One way to take both:</p>
+    <ul class="clash-list">{% for s in d.choice %}<li>{{ sitting(s, true) }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  {% endif %}
+  {% endif %}
+
+</div>
+{% endblock %}
