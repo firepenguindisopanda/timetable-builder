@@ -1,0 +1,68 @@
+{% extends "explore_base.html" %}
+{% from "explore/_macros.html" import room_link with context %}
+
+{% block title %}Rooms booked twice{% endblock %}
+{% block description %}UWI St. Augustine teaching rooms with two courses' classes booked into them at the same time.{% endblock %}
+
+{% macro booked(s) -%}
+<b>{{ s.course }}</b> {{ s.type }}<br><span class="clash-weeks">{{ s.when }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="shell clashes">
+
+  <header class="detail-head">
+    <p class="eyebrow">Clashes</p>
+    <h1>Rooms booked twice</h1>
+    <p class="detail-sub">
+      Real rooms with two courses' weekly classes in them at the same time, in
+      at least one teaching week.
+      <a class="link-teal" href="/explore/clashes{{ term_q }}">Which courses clash</a>
+    </p>
+  </header>
+
+  {% if total %}
+  <p class="compare-headline">{{ total }} double booking{{ 's' if total != 1 }} in {{ rooms | length }} room{{ 's' if rooms | length != 1 }}.</p>
+  {% else %}
+  <p class="compare-headline">No real room is booked twice this term.</p>
+  {% endif %}
+
+  {% if unplaced %}
+  {% set remote = unplaced.get('remote', 0) %}
+  {% set placeholder = unplaced.get('placeholder', 0) %}
+  <p class="clash-caveat">
+    Not counted:
+    {% if remote %}{{ remote }} overlap{{ 's' if remote != 1 }} in remote teaching{% endif -%}
+    {%- if remote and placeholder %} and {% endif -%}
+    {%- if placeholder %}{{ placeholder }}{% if not remote %} overlap{{ 's' if placeholder != 1 }}{% endif %} in unconfirmed venues{% endif -%}
+    , which are not rooms anyone can be booked into twice. Classes taught
+    together in one block are not counted either.
+  </p>
+  {% endif %}
+
+  {% for r in rooms %}
+  <details class="clash-room card" id="{{ r.anchor }}"{% if loop.first %} open{% endif %}>
+    <summary>
+      <span class="clash-room-name">{{ r.room }}</span>
+      <span class="clash-count">{{ r.pairs | length }} double booking{{ 's' if r.pairs | length != 1 }}</span>
+    </summary>
+    <p class="compare-note">{{ room_link(r.room) }}: this room's week.</p>
+    <div class="table-wrap">
+      <table class="sessions clash-pairs">
+        <thead><tr><th scope="col">One class</th><th scope="col">And another</th><th scope="col">Weeks both meet</th></tr></thead>
+        <tbody>
+          {% for p in r.pairs %}
+          <tr>
+            <td>{{ booked(p.a) }}</td>
+            <td>{{ booked(p.b) }}</td>
+            <td class="clash-weeks">{{ p.weeks }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endfor %}
+
+</div>
+{% endblock %}

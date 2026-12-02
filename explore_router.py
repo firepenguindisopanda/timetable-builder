@@ -985,7 +985,14 @@ def _clash_sittings(publication: dict[str, Any]) -> dict[str, Any]:
     """
     def read() -> dict[str, Any]:
         rows = query(cl.clash_rows, publication["id"])
-        return {"groups": cl.sittings(rows), "codes": frozenset(r["course"] for r in rows)}
+        return {
+            "groups": cl.sittings(rows),
+            "codes": frozenset(r["course"] for r in rows),
+            # The rooms page's answer too, so whichever clash page is opened
+            # first, the publication is read once.
+            "rooms": cl.room_double_bookings(rows),
+            "unplaced": cl.unplaced_overlaps(rows),
+        }
 
     key = f"clashes:{publication['id']}:{publication['load_revision']}"
     return cached(key, read)
@@ -1135,6 +1142,56 @@ async def clashes_page(
         request=request,
         name="explore/clashes.html",
         context=page_context(request, "explore", term, **context),
+    )
+
+
+def _room_anchor(room: str) -> str:
+    return "room-" + "".join(ch for ch in room if ch.isalnum())
+
+
+@router.get("/clashes/rooms", include_in_schema=False)
+async def clash_rooms_page(request: Request, term: tm.TermKey = Depends(term_param)):
+    """
+    Real rooms booked for two courses at once (CLASH-SPEC.md section 5.2).
+
+    The term's current publication. Remote teaching and venues still to be
+    advised are one line, not rows: they are not rooms anyone can be
+    double-booked into. Most useful on an inspection copy, which UWI
+    publishes so that staff can find exactly this before it goes final.
+    """
+    try:
+        publication = _compare_publication(term, "current")
+        held = _clash_sittings(publication) if publication else {"rooms": [], "unplaced": {}}
+    except ExplorerUnavailable as exc:
+        return _unavailable(request, "explore", str(exc))
+
+    by_room: dict[str, list[cl.DoubleBooking]] = {}
+    for booking in held["rooms"]:
+        by_room.setdefault(booking.room, []).append(booking)
+    rooms = [
+        {
+            "room": room,
+            "anchor": _room_anchor(room),
+            "pairs": [
+                {
+                    "a": _sitting_view(b.a),
+                    "b": _sitting_view(b.b),
+                    "weeks": render_weeks(b.weeks) or "every week",
+                }
+                for b in bookings
+            ],
+        }
+        for room, bookings in sorted(by_room.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    ]
+    return templates.TemplateResponse(
+        request=request,
+        name="explore/clash_rooms.html",
+        context=page_context(
+            request, "explore", term,
+            rooms=rooms,
+            total=len(held["rooms"]),
+            unplaced=held["unplaced"],
+        ),
     )
 
 
