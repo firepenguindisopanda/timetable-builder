@@ -546,7 +546,12 @@ body.explore {
    the selector to win, without recolouring every page's links. */
 .heat-head a.heat-compare,
 .compare a.link-teal,
-.clashes a.link-teal { color: var(--teal); }
+.clashes a.link-teal,
+.detail-head a.clash-way { color: var(--teal); }
+
+/* The heat card's ways out: the comparison, when there is one, and the
+   clash pages. */
+.heat-links { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 
 .heat-head p {
     margin: var(--space-1) 0 0;
@@ -1928,3 +1933,6 @@ table.sessions.clash-pairs { min-width: 0; margin-bottom: var(--space-3); }
    it reads apart from a newer clash without a fifth colour. */
 .clash-cell[data-unchanged],
 .clash-swatch[data-unchanged] { box-shadow: inset 0 0 0 2px var(--card); }
+
+/* The course a course page sent the reader from, on both axes of the grid. */
+table.clash-grid th.clash-here { color: var(--teal); font-weight: 700; }

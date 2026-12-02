@@ -114,14 +114,14 @@
       <thead>
         <tr>
           <td></td>
-          {% for y in matrix.codes[1:] %}<th scope="col"><span>{{ y }}</span></th>{% endfor %}
+          {% for y in matrix.codes[1:] %}<th scope="col"{% if y == highlight %} class="clash-here"{% endif %}><span>{{ y }}</span></th>{% endfor %}
         </tr>
       </thead>
       <tbody>
         {% for x in matrix.codes[:-1] %}
         {% set row_index = loop.index0 %}
         <tr>
-          <th scope="row">{{ x }}</th>
+          <th scope="row"{% if x == highlight %} class="clash-here"{% endif %}>{{ x }}</th>
           {% for y in matrix.codes[1:] %}
           {% if loop.index0 < row_index %}
           <td class="clash-blank"></td>

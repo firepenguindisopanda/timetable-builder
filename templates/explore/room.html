@@ -15,6 +15,9 @@
       Used by {{ room.courses | length }} course{{ 's' if room.courses | length != 1 }}
       across {{ room.sessions | length }} class{{ 'es' if room.sessions | length != 1 }} a week.
     </p>
+    {% if double_booked %}
+    <p class="detail-sub"><a class="link-teal clash-way" href="/explore/clashes/rooms{{ term_q }}#{{ double_booked_anchor }}">Booked twice {{ double_booked }} time{{ 's' if double_booked != 1 }} this term</a></p>
+    {% endif %}
 
     <div class="detail-facts">
       <div class="detail-fact">
