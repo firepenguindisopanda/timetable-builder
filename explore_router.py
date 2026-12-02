@@ -31,13 +31,14 @@ import static_version
 from timetable_extractor import ics
 from timetable_extractor import subscription as sub
 from timetable_extractor.database import changes as cq
+from timetable_extractor.database import clashes as cl
 from timetable_extractor.database import compare as cmp
 from timetable_extractor.database import explore_queries as eq
 from timetable_extractor.database import free_rooms as fr
 from timetable_extractor.database import terms as tm
 from timetable_extractor.database.connection import DatabaseNotConfigured, database_url
 from schemas import PublicationResponse
-from timetable_extractor.database.weeks import TERMS
+from timetable_extractor.database.weeks import TERMS, render_weeks
 from timetable_extractor.observability import correlation_id, get_logger
 
 router = APIRouter(prefix="/explore", tags=["explore"])
@@ -950,6 +951,190 @@ async def compare_page(
         request=request,
         name="explore/compare.html",
         context=page_context(request, "explore", term_b, **context),
+    )
+
+
+#: The most courses the clash grid draws. 40 is 780 cells, already a grid that
+#: scrolls on a laptop; a list longer than that is a search, not a question
+#: about which courses can be taken together.
+CLASH_GRID_LIMIT = 40
+
+#: The most codes a typed list is resolved for, so one request cannot ask the
+#: database to resolve thousands.
+CLASH_LIST_LIMIT = 60
+
+#: How the page names each verdict, in a cell's label and a detail's heading.
+CLASH_WORDS = {
+    cl.CLEAR: "no clash",
+    cl.SHARED: "taught together",
+    cl.AVOIDABLE: "clash, can be worked around",
+    cl.UNAVOIDABLE: "cannot take both",
+}
+
+#: Worst first, the order the details are listed in.
+_CLASH_SEVERITY = {cl.UNAVOIDABLE: 0, cl.AVOIDABLE: 1, cl.SHARED: 2, cl.CLEAR: 3}
+
+
+def _clash_sittings(publication: dict[str, Any]) -> dict[str, Any]:
+    """
+    A publication's weekly classes as option groups, and every course code it
+    publishes, cached by publication and revision like a comparison's
+    profile, so a `--replace` cannot serve stale verdicts (CLASH-SPEC.md
+    section 6). The codes are kept because a course whose only rows are an
+    examination has no groups, and the page still names it.
+    """
+    def read() -> dict[str, Any]:
+        rows = query(cl.clash_rows, publication["id"])
+        return {"groups": cl.sittings(rows), "codes": frozenset(r["course"] for r in rows)}
+
+    key = f"clashes:{publication['id']}:{publication['load_revision']}"
+    return cached(key, read)
+
+
+def _clash_verdicts(
+    publication: dict[str, Any], groups: dict[str, list[list[cl.Sitting]]]
+) -> dict[tuple[str, str], str]:
+    key = f"clash-verdicts:{publication['id']}:{publication['load_revision']}"
+    return cached(key, lambda: cl.neighbourhood_verdicts(groups))
+
+
+def _course_list(raw: str) -> list[str]:
+    """Codes as typed, split on commas, semicolons or lines, each once."""
+    seen: dict[str, None] = {}
+    for part in raw.replace(";", ",").replace("\n", ",").split(","):
+        code = " ".join(part.split())
+        if code and code.upper() not in {c.upper() for c in seen}:
+            seen[code] = None
+    return list(seen)[:CLASH_LIST_LIMIT]
+
+
+def _hhmm(minutes: int) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _sitting_view(s: cl.Sitting) -> dict[str, Any]:
+    return {
+        "course": s.course,
+        "type": s.type,
+        "when": f"{s.day} {_hhmm(s.start)}–{_hhmm(s.end)}",
+        "weeks": render_weeks(s.weeks) or "every week",
+        "rooms": list(s.rooms),
+    }
+
+
+def _pair_anchor(x: str, y: str) -> str:
+    def bare(code: str) -> str:
+        return "".join(ch for ch in code if ch.isalnum())
+    return f"pair-{bare(x)}-{bare(y)}"
+
+
+def _pair_details(groups, matrix: cl.Matrix) -> list[dict[str, Any]]:
+    """Every pair that is not clear, worst first: what touches, and a way round."""
+    details = []
+    for (x, y), verdict in sorted(
+        matrix.verdicts.items(), key=lambda kv: (_CLASH_SEVERITY[kv[1]], kv[0])
+    ):
+        if verdict == cl.CLEAR:
+            continue
+        touching = cl.overlapping(groups[x], groups[y])
+        choice = cl.clash_free_choice(groups[x], groups[y]) if verdict == cl.AVOIDABLE else None
+        details.append({
+            "x": x,
+            "y": y,
+            "verdict": verdict,
+            "words": CLASH_WORDS[verdict],
+            "anchor": _pair_anchor(x, y),
+            "clashes": [(_sitting_view(a), _sitting_view(b)) for a, b in touching if a.key != b.key],
+            "shared": [_sitting_view(a) for a, b in touching if a.key == b.key],
+            "choice": [
+                _sitting_view(s) for s in sorted(choice, key=lambda s: (s.course, s.order()))
+            ] if choice else None,
+        })
+    return details
+
+
+@router.get("/clashes", include_in_schema=False)
+async def clashes_page(
+    request: Request,
+    term: tm.TermKey = Depends(term_param),
+    subject: str | None = None,
+    level: str | None = None,
+    courses: str | None = None,
+):
+    """
+    Which courses clash: a grid of every pair in a subject and level, or in a
+    list of codes the reader names (CLASH-SPEC.md section 5.1).
+
+    The term's current publication, the one students build from. Same subject
+    and level is only a stand-in for "taken together", which the publication
+    does not record; the page says so, and takes any list instead.
+    """
+    try:
+        publication = _compare_publication(term, "current")
+        held = _clash_sittings(publication) if publication else {"groups": {}, "codes": frozenset()}
+        groups = held["groups"]
+        verdicts = _clash_verdicts(publication, groups) if publication else {}
+        typed = _course_list(courses) if courses else []
+        resolved = query(cl.resolve_codes, tuple(typed)) if typed else {}
+    except ExplorerUnavailable as exc:
+        return _unavailable(request, "explore", str(exc))
+
+    context: dict[str, Any] = {
+        "mode": "picker",
+        "words": CLASH_WORDS,
+        "anchor": _pair_anchor,
+        "grid_limit": CLASH_GRID_LIMIT,
+        "courses_typed": ", ".join(typed),
+    }
+    codes: list[str] | None = None
+    not_offered: list[str] = []
+    if typed:
+        context["mode"] = "list"
+        codes = []
+        for raw in typed:
+            code = resolved.get(raw)
+            if code and code in groups:
+                codes.append(code)
+            else:
+                not_offered.append(code or raw)
+        context["heading"] = f"Clashes between {len(typed)} courses"
+    elif subject and level:
+        context["mode"] = "neighbourhood"
+        key = (subject.strip().upper(), level.strip())
+        codes = cl.neighbourhoods(held["codes"]).get(key, [])
+        context["heading"] = f"{key[0]} {key[1]}000-level clashes"
+        context["neighbourhood"] = key
+    else:
+        hoods = []
+        for (subj, lvl), members in sorted(cl.neighbourhoods(groups).items()):
+            if len(members) < 2:
+                continue
+            pairs = [(x, y) for x, y in verdicts if cl.subject_level(x) == (subj, lvl)]
+            hoods.append({
+                "subject": subj,
+                "level": lvl,
+                "courses": len(members),
+                "unavoidable": sum(1 for p in pairs if verdicts[p] == cl.UNAVOIDABLE),
+            })
+        context["hoods"] = hoods
+
+    if codes is not None:
+        unique = sorted(set(codes))
+        context["not_offered"] = sorted(set(not_offered))
+        with_classes = [c for c in unique if c in groups]
+        context["course_count"] = len(with_classes)
+        if len(with_classes) > CLASH_GRID_LIMIT:
+            context["too_many"] = True
+        elif len(with_classes) >= 2:
+            matrix = cl.matrix(groups, unique)
+            context["matrix"] = matrix
+            context["details"] = _pair_details(groups, matrix)
+            context["counts"] = Counter(matrix.verdicts.values())
+
+    return templates.TemplateResponse(
+        request=request,
+        name="explore/clashes.html",
+        context=page_context(request, "explore", term, **context),
     )
 
 
