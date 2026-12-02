@@ -120,6 +120,32 @@ class Matrix:
 
 
 @dataclass(frozen=True)
+class Step:
+    """One republish: the unavoidable pairs it added and took away."""
+
+    publication: Mapping[str, Any]
+    introduced: tuple[tuple[str, str], ...]
+    resolved: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class History:
+    """A term's unavoidable pairs across its publications (CLASH-SPEC.md section 4)."""
+
+    first: Mapping[str, Any]
+    current: Mapping[str, Any]
+    #: One per publication after the first, oldest first.
+    steps: tuple[Step, ...]
+    #: Unavoidable in the first publication and not in the current one.
+    resolved: tuple[tuple[str, str], ...]
+    #: Unavoidable in the current publication and not in the first.
+    introduced: tuple[tuple[str, str], ...]
+    #: Unavoidable in every publication. "Unchanged", not "deliberate": the
+    #: data shows the first and cannot show the second.
+    unchanged: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class DoubleBooking:
     """Two courses' classes in one real room at once."""
 
@@ -165,6 +191,37 @@ def resolve_codes(conn: psycopg.Connection, raws: Sequence[str]) -> dict[str, st
     """
     with conn.cursor() as cur:
         return {raw: find_published_code(cur, raw) for raw in raws}
+
+
+def clash_rows_many(
+    conn: psycopg.Connection, publication_ids: Sequence[int]
+) -> dict[int, list[dict[str, Any]]]:
+    """
+    `clash_rows` for several publications in one query, split by publication.
+
+    History reads every publication of a term, 16 for semester 1: one round
+    trip for 58,000 rows took 1.6 seconds against the warehouse, where 16
+    would each pay the latency again.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT s.publication_id, s.id, c.code AS course, s.activity_type,
+                   s.day::text AS day, s.start_min, s.end_min, s.weeks,
+                   s.weeks_raw, s.stream_label, s.raw_text, r.code AS room
+              FROM sessions s
+              JOIN courses c    ON c.id = s.course_id
+              LEFT JOIN rooms r ON r.id = s.room_id
+             WHERE s.publication_id = ANY(%s)
+            """,
+            (list(publication_ids),),
+        )
+        columns = [c.name for c in cur.description or ()]
+        found: dict[int, list[dict[str, Any]]] = {pid: [] for pid in publication_ids}
+        for values in cur.fetchall():
+            row = dict(zip(columns, values))
+            found.setdefault(row.pop("publication_id"), []).append(row)
+        return found
 
 
 def _weekly(row: Mapping[str, Any]) -> bool:
@@ -424,3 +481,37 @@ def slot_pressure(
         for cell in cells:
             pressure[cell] += 1
     return dict(pressure)
+
+
+def unavoidable_pairs(verdicts: Mapping[tuple[str, str], str]) -> frozenset[tuple[str, str]]:
+    """The pairs that can never both be taken."""
+    return frozenset(pair for pair, verdict in verdicts.items() if verdict == UNAVOIDABLE)
+
+
+def history(
+    publications: Sequence[tuple[Mapping[str, Any], frozenset[tuple[str, str]]]],
+) -> History:
+    """
+    What a term's republishes did to its unavoidable pairs.
+
+    `publications` is every loaded publication of the term, oldest first,
+    each with its unavoidable pairs. Semester 1 2026/27, first to current:
+    27 resolved, 18 introduced, 97 unchanged through all 16 publications.
+    A pair that lapses and comes back is neither resolved nor unchanged.
+    """
+    if not publications:
+        raise ValueError("a history needs at least one publication")
+    steps = tuple(
+        Step(publication=now, introduced=tuple(sorted(after - before)),
+             resolved=tuple(sorted(before - after)))
+        for (_, before), (now, after) in zip(publications, publications[1:])
+    )
+    first, current = publications[0][1], publications[-1][1]
+    return History(
+        first=publications[0][0],
+        current=publications[-1][0],
+        steps=steps,
+        resolved=tuple(sorted(first - current)),
+        introduced=tuple(sorted(current - first)),
+        unchanged=tuple(sorted(frozenset.intersection(*(pairs for _, pairs in publications)))),
+    )

@@ -30,6 +30,7 @@
       own list. Each pair is marked by whether both can be taken: clear, a
       clash you can work around by choosing other sittings, or one you cannot.
       <a class="link-teal" href="/explore/clashes/rooms{{ term_q }}">Rooms booked twice</a>
+      &middot; <a class="link-teal" href="/explore/clashes/history">Where clashes come from</a>
     </p>
     {% else %}
     <h1>{{ heading }}</h1>
@@ -101,6 +102,10 @@
     <li><span class="clash-swatch" data-verdict="{{ verdict }}" aria-hidden="true">{{ glyphs[verdict] }}</span>
       {{ words[verdict] | capitalize }}{% if counts[verdict] %} <span class="muted">({{ counts[verdict] }})</span>{% endif %}</li>
     {% endfor %}
+    {% if unchanged %}
+    <li><span class="clash-swatch" data-verdict="unavoidable" data-unchanged aria-hidden="true">{{ glyphs['unavoidable'] }}</span>
+      Unchanged through every republish this term</li>
+    {% endif %}
   </ul>
 
   <div class="table-wrap clash-wrap">
@@ -122,11 +127,13 @@
           <td class="clash-blank"></td>
           {% else %}
           {% set v = matrix.verdict(x, y) %}
-          <td class="clash-cell" data-verdict="{{ v }}" data-pair="{{ x }}|{{ y }}" title="{{ x }} and {{ y }}: {{ words[v] }}">
+          {% set kept = unchanged and v == 'unavoidable' and (x, y) in unchanged %}
+          {% set said = words[v] ~ (', unchanged through every republish' if kept else '') %}
+          <td class="clash-cell" data-verdict="{{ v }}" data-pair="{{ x }}|{{ y }}"{% if kept %} data-unchanged{% endif %} title="{{ x }} and {{ y }}: {{ said }}">
             {%- if v != 'clear' -%}
-            <a href="#{{ anchor(x, y) }}" aria-label="{{ x }} and {{ y }}: {{ words[v] }}">{{ glyphs[v] }}</a>
+            <a href="#{{ anchor(x, y) }}" aria-label="{{ x }} and {{ y }}: {{ said }}">{{ glyphs[v] }}</a>
             {%- else -%}
-            <span class="visually-hidden">{{ x }} and {{ y }}: {{ words[v] }}</span>
+            <span class="visually-hidden">{{ x }} and {{ y }}: {{ said }}</span>
             {%- endif -%}
           </td>
           {% endif %}
@@ -140,7 +147,7 @@
   {% for d in details %}
   <section class="clash-detail card" id="{{ d.anchor }}" data-verdict="{{ d.verdict }}">
     <h2><span class="clash-swatch" data-verdict="{{ d.verdict }}" aria-hidden="true">{{ glyphs[d.verdict] }}</span>
-      {{ d.x }} and {{ d.y }}: {{ d.words }}</h2>
+      {{ d.x }} and {{ d.y }}: {{ d.words }}{% if unchanged and d.verdict == 'unavoidable' and (d.x, d.y) in unchanged %}, unchanged through every republish{% endif %}</h2>
     {% if d.clashes %}
     <table class="sessions clash-pairs">
       <thead><tr><th scope="col">{{ d.x }}</th><th scope="col">{{ d.y }}</th></tr></thead>

@@ -1,0 +1,149 @@
+{% extends "explore_base.html" %}
+
+{% block title %}Where clashes come from{% endblock %}
+{% block description %}How UWI St. Augustine's course clashes change as the timetable is republished, and which hours of the week produce them.{% endblock %}
+
+{% macro published(p) -%}
+publication {{ p.id }}{% if p.published_at %} (<time data-ts="{{ p.published_at.isoformat() }}" data-format="date">{{ p.published_at | long_date }}</time>){% endif %}
+{%- endmacro %}
+
+{% macro pairs(items, empty) -%}
+{%- if items -%}
+<ul class="clash-list history-pairs">{% for p in items %}<li>{{ p }}</li>{% endfor %}</ul>
+{%- else -%}
+<p class="muted">{{ empty }}</p>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro pressure(grid, label) %}
+<div class="heat-grid" role="img" aria-label="{{ label }}: pairs that clash in each hour of the week, most {{ grid.peak }}">
+  <div></div>
+  {%- for hour in grid.hours %}<div class="heat-hour">{{ '%02d' | format(hour) }}</div>{%- endfor %}
+  {%- for row in grid.rows %}
+  <div class="heat-day">{{ row.day[:3] }}</div>
+    {%- for cell in row.cells %}
+    <span class="heat-cell heat-cell--static" data-level="{{ cell.level }}"
+          title="{{ row.day }} {{ '%02d' | format(cell.hour) }}:00 - {{ cell.count }} clashing pair{{ 's' if cell.count != 1 }}"></span>
+    {%- endfor %}
+  {%- endfor %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="shell clashes compare">
+
+  <header class="detail-head">
+    <p class="eyebrow">Clashes</p>
+    <h1>Where clashes come from</h1>
+    <p class="detail-sub">
+      Pairs of courses in the same subject and level that can never both be
+      taken, and how each republish of the timetable changed them. A pair
+      unchanged through every republish may be two electives offered as
+      alternatives; the timetable cannot say which.
+      <a class="link-teal" href="/explore/clashes{{ term_q }}">Which courses clash</a>
+    </p>
+  </header>
+
+  {% for t in histories %}
+  {% set h = t.history %}
+  <section class="card compare-card history-term" id="history-{{ t.slug }}" aria-labelledby="history-{{ t.slug }}-title">
+    <h2 id="history-{{ t.slug }}-title">{{ t.label }}</h2>
+    {% if not h.steps %}
+    <p class="compare-note">
+      {{ t.label }} has one publication so far, so there is no republish to
+      trace. {{ h.unchanged | length }} pair{{ 's' if h.unchanged | length != 1 }} cannot be taken together in it.
+    </p>
+    {% else %}
+    <p class="compare-line history-summary">From publication {{ h.first.id }} to publication {{ h.current.id }}: {{ t.resolved | length }} resolved, {{ t.introduced | length }} introduced, {{ t.unchanged | length }} unchanged through every republish.</p>
+
+    <div class="history-lists">
+      <details>
+        <summary>Resolved ({{ t.resolved | length }})</summary>
+        {{ pairs(t.resolved, "None.") }}
+      </details>
+      <details>
+        <summary>Introduced ({{ t.introduced | length }})</summary>
+        {{ pairs(t.introduced, "None.") }}
+      </details>
+      <details>
+        <summary>Unchanged through every republish ({{ t.unchanged | length }})</summary>
+        {{ pairs(t.unchanged, "None.") }}
+      </details>
+    </div>
+
+    <h3 class="history-steps-title">Republish by republish</h3>
+    <p class="compare-note">Pairs that became unavoidable, and pairs that stopped being, against the publication before.</p>
+    <ol class="history-steps">
+      {% for st in t.steps %}
+      <li class="history-step">
+        <span class="history-when">{{ published(st.publication) }}</span>
+        <span class="history-bar history-bar--new" style="--share: {{ (st.introduced | length / t.widest) if t.widest else 0 }}"
+              aria-label="{{ st.introduced | length }} new"></span>
+        <span class="history-count">+{{ st.introduced | length }}</span>
+        <span class="history-bar history-bar--gone" style="--share: {{ (st.resolved | length / t.widest) if t.widest else 0 }}"
+              aria-label="{{ st.resolved | length }} gone"></span>
+        <span class="history-count">&minus;{{ st.resolved | length }}</span>
+        {% if st.introduced or st.resolved %}
+        <details class="history-step-detail">
+          <summary>Which</summary>
+          {% if st.introduced %}<p class="compare-note">New:</p>{{ pairs(st.introduced, "") }}{% endif %}
+          {% if st.resolved %}<p class="compare-note">Gone:</p>{{ pairs(st.resolved, "") }}{% endif %}
+        </details>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  {% if side %}
+  <section class="history-side" aria-label="Two terms side by side">
+    <h2>{{ side.a.label }} and {{ side.b.label }}</h2>
+    <p class="compare-note">
+      {{ side.a.label }}: {{ published(side.a.publication) }}. {{ side.b.label }}: {{ published(side.b.publication) }}.
+      {% if at == 'first' %}Each as first published, before teaching began.{% else %}Each as it stands now.{% endif %}
+      <a class="link-teal" href="/explore/clashes/history?a={{ side.slugs[0] }}&amp;b={{ side.slugs[1] }}&amp;at={{ side.other_at }}">{{ 'Each as it stands now' if side.other_at == 'current' else 'Each as first published' }}</a>
+    </p>
+
+    <h3>Unavoidable in both terms</h3>
+    {{ pairs(side.both, "No pair cannot be taken together in both terms.") }}
+    {% if side.both | length < 5 %}
+    <p class="compare-note">A short list: one year is held, so few pairs can recur yet.</p>
+    {% endif %}
+
+    <h3>When clashes happen</h3>
+    <p class="compare-note">Pairs that clash, avoidable or not, in each hour of the week.</p>
+    <div class="compare-heat">
+      <div class="card heat-card">
+        <h2>{{ side.a.label }}</h2>
+        {{ pressure(side.a.grid, side.a.label) }}
+      </div>
+      <div class="card heat-card">
+        <h2>{{ side.b.label }}</h2>
+        {{ pressure(side.b.grid, side.b.label) }}
+      </div>
+      <div class="card heat-card compare-diff">
+        <h2>Difference</h2>
+        <p class="compare-note">Clashing pairs in each hour, {{ side.b.label }} against {{ side.a.label }}.</p>
+        <div class="heat-grid" role="img" aria-label="Hours with more and fewer clashing pairs in {{ side.b.label }} than in {{ side.a.label }}">
+          <div></div>
+          {%- for hour in side.difference.hours %}<div class="heat-hour">{{ '%02d' | format(hour) }}</div>{%- endfor %}
+          {%- for row in side.difference.rows %}
+          <div class="heat-day">{{ row.day[:3] }}</div>
+            {%- for cell in row.cells %}
+            <span class="heat-cell heat-cell--static diff-cell" data-sign="{{ cell.sign }}" data-level="{{ cell.level }}"
+                  title="{{ row.day }} {{ '%02d' | format(cell.hour) }}:00 - {{ '%+d' | format(cell.value) }} pair{{ 's' if cell.value | abs != 1 }}"></span>
+            {%- endfor %}
+          {%- endfor %}
+        </div>
+        <p class="compare-key"><span class="key key--more"></span>More in {{ side.b.label }} <span class="key key--fewer"></span>Fewer &middot; up to {{ side.difference.widest }} either way</p>
+      </div>
+    </div>
+  </section>
+  {% else %}
+  <p class="muted">Only one term's timetable is published here at the moment, so there is no second term to set beside it.</p>
+  {% endif %}
+
+</div>
+{% endblock %}

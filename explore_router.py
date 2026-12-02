@@ -298,10 +298,39 @@ def cache_stats() -> dict[str, Any]:
     return out
 
 
-def clear_cache() -> None:
-    """Drop every cached result; used after the warehouse is reloaded."""
+#: Answers fixed by a publication's id and revision, kept for the life of the
+#: process rather than `CACHE_TTL_SECONDS`. A loaded publication never
+#: changes and `--replace` bumps its revision, so these cannot go stale, and
+#: clash history over semester 1's 16 publications took 3.7 seconds to work
+#: out: paying that every five minutes would make the page slow for most of
+#: its readers. Bounded by the publications loaded, a few dozen.
+_publication_store: dict[str, Any] = {}
+
+
+def cached_for_publication(key: str, producer: Callable[[], Any]) -> Any:
+    """Memoise an answer keyed by publication id and revision, without expiry."""
+    stat = key.split(":")[0]
+    with _cache_lock:
+        if key in _publication_store:
+            _cache_stats[f"{stat}.hit"] += 1
+            return _publication_store[key]
+    _cache_stats[f"{stat}.miss"] += 1
+    value = producer()
+    with _cache_lock:
+        _publication_store[key] = value
+    return value
+
+
+def clear_cache(keep_publications: bool = False) -> None:
+    """
+    Drop every cached result; used after the warehouse is reloaded.
+    `keep_publications` drops only what expires anyway, as a test of what a
+    reader sees once the TTL has passed.
+    """
     with _cache_lock:
         _cache.clear()
+        if not keep_publications:
+            _publication_store.clear()
     logger.info("explore.cache_cleared", extra={"event": "explore.cache_cleared"})
 
 
@@ -995,14 +1024,47 @@ def _clash_sittings(publication: dict[str, Any]) -> dict[str, Any]:
         }
 
     key = f"clashes:{publication['id']}:{publication['load_revision']}"
-    return cached(key, read)
+    return cached_for_publication(key, read)
 
 
 def _clash_verdicts(
     publication: dict[str, Any], groups: dict[str, list[list[cl.Sitting]]]
 ) -> dict[tuple[str, str], str]:
     key = f"clash-verdicts:{publication['id']}:{publication['load_revision']}"
-    return cached(key, lambda: cl.neighbourhood_verdicts(groups))
+    return cached_for_publication(key, lambda: cl.neighbourhood_verdicts(groups))
+
+
+def _unavoidable_by_publication(
+    publications: list[dict[str, Any]],
+) -> list[frozenset[tuple[str, str]]]:
+    """
+    Each publication's unavoidable same-subject-and-level pairs, stored by
+    publication and revision. Those not yet worked out are read together in
+    one query (`clash_rows_many`).
+    """
+    def key(p: dict[str, Any]) -> str:
+        return f"unavoidable:{p['id']}:{p['load_revision']}"
+
+    with _cache_lock:
+        missing = [p for p in publications if key(p) not in _publication_store]
+    if missing:
+        rows = query(cl.clash_rows_many, [p["id"] for p in missing])
+        for p in missing:
+            pairs = cl.unavoidable_pairs(
+                cl.neighbourhood_verdicts(cl.sittings(rows.get(p["id"], [])))
+            )
+            cached_for_publication(key(p), lambda pairs=pairs: pairs)
+    return [cached_for_publication(key(p), frozenset) for p in publications]
+
+
+def _term_history(term: tm.TermKey) -> cl.History | None:
+    """The term's clash history over its loaded publications, or None with none."""
+    publications = cached(
+        term_key("publications", term), lambda: query(tm.term_publications, term)
+    )
+    if not publications:
+        return None
+    return cl.history(list(zip(publications, _unavoidable_by_publication(publications))))
 
 
 def _course_list(raw: str) -> list[str]:
@@ -1135,6 +1197,15 @@ async def clashes_page(
         elif len(with_classes) >= 2:
             matrix = cl.matrix(groups, unique)
             context["matrix"] = matrix
+            # Only a grid with an unavoidable cell pays for the history, and
+            # only a term with republishes has one to tell.
+            if cl.UNAVOIDABLE in matrix.verdicts.values():
+                try:
+                    past = _term_history(term)
+                except ExplorerUnavailable as exc:
+                    return _unavailable(request, "explore", str(exc))
+                if past is not None and past.steps:
+                    context["unchanged"] = set(past.unchanged)
             context["details"] = _pair_details(groups, matrix)
             context["counts"] = Counter(matrix.verdicts.values())
 
@@ -1191,6 +1262,102 @@ async def clash_rooms_page(request: Request, term: tm.TermKey = Depends(term_par
             rooms=rooms,
             total=len(held["rooms"]),
             unplaced=held["unplaced"],
+        ),
+    )
+
+
+def _pair_words(pairs) -> list[str]:
+    return [f"{x} and {y}" for x, y in pairs]
+
+
+@router.get("/clashes/history", include_in_schema=False)
+async def clash_history_page(
+    request: Request,
+    a: str | None = None,
+    b: str | None = None,
+    at: str = "first",
+):
+    """
+    Where clashes come from (CLASH-SPEC.md section 5.3): what each term's
+    republishes resolved and introduced, and two terms' clashes side by side.
+
+    Terms are picked as on `/explore/compare`: `b` the default term, `a` the
+    held term before it, both read at `at` for the side by side. With one
+    term held, which is production while `HIDDEN_TERMS` hides semester 2,
+    the page tells that term's history and says there is nothing to compare.
+    """
+    if at not in tm.POINTS:
+        raise HTTPException(
+            status_code=404,
+            detail=f"There is no point '{at}'. Use 'first' or 'current'.",
+        )
+    term_b = resolve_term(b)
+    term_a = resolve_term(a) if a else None
+    try:
+        if term_a is None:
+            term_a = previous_term([e["term"] for e in held_terms()], term_b)
+        ordered = sorted({term_b} | ({term_a} if term_a else set()))
+        histories = []
+        for term in ordered:
+            past = _term_history(term)
+            if past is not None:
+                histories.append({
+                    "term": term, "slug": tm.slug(term), "label": tm.label(term),
+                    "history": past,
+                })
+        side = None
+        if term_a is not None and term_a != term_b:
+            first, second = sorted((term_a, term_b))
+            pub_first = _compare_publication(first, at)
+            pub_second = _compare_publication(second, at)
+            if pub_first and pub_second:
+                groups_first = _clash_sittings(pub_first)["groups"]
+                groups_second = _clash_sittings(pub_second)["groups"]
+                verdicts_first = _clash_verdicts(pub_first, groups_first)
+                verdicts_second = _clash_verdicts(pub_second, groups_second)
+                pressure_first = cl.slot_pressure(groups_first, verdicts_first)
+                pressure_second = cl.slot_pressure(groups_second, verdicts_second)
+                cells = set(pressure_first) | set(pressure_second)
+                side = {
+                    "a": {"label": tm.label(first), "publication": pub_first,
+                          "grid": eq.heat_grid(pressure_first)},
+                    "b": {"label": tm.label(second), "publication": pub_second,
+                          "grid": eq.heat_grid(pressure_second)},
+                    "difference": cmp.difference_grid(
+                        {c: pressure_second.get(c, 0) - pressure_first.get(c, 0) for c in cells}
+                    ),
+                    "both": _pair_words(sorted(
+                        cl.unavoidable_pairs(verdicts_first) & cl.unavoidable_pairs(verdicts_second)
+                    )),
+                    "other_at": "current" if at == "first" else "first",
+                    "slugs": (tm.slug(first), tm.slug(second)),
+                }
+    except ExplorerUnavailable as exc:
+        return _unavailable(request, "explore", str(exc))
+
+    for entry in histories:
+        past = entry["history"]
+        entry["steps"] = [
+            {"publication": step.publication,
+             "introduced": _pair_words(step.introduced),
+             "resolved": _pair_words(step.resolved)}
+            for step in past.steps
+        ]
+        entry["widest"] = max(
+            (max(len(st.introduced), len(st.resolved)) for st in past.steps), default=0
+        )
+        entry["resolved"] = _pair_words(past.resolved)
+        entry["introduced"] = _pair_words(past.introduced)
+        entry["unchanged"] = _pair_words(past.unchanged)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="explore/clash_history.html",
+        context=page_context(
+            request, "explore", term_b,
+            histories=histories, side=side, at=at,
+            # The page names its own terms, as the comparison does.
+            terms=None, term_stage=None, compare_link=None,
         ),
     )
 
