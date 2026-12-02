@@ -35,9 +35,12 @@
           <p>Classes on campus in each hour of a typical teaching week, all faculties.
              Exams and one-off sessions are not counted. Pick a slot to see what is on.</p>
         </div>
-        {% if compare_link %}
-        <a class="link-teal heat-compare" href="{{ compare_link.href }}">Compare with {{ compare_link.label }}</a>
-        {% endif %}
+        <div class="heat-links">
+          {% if compare_link %}
+          <a class="link-teal heat-compare" href="{{ compare_link.href }}">Compare with {{ compare_link.label }}</a>
+          {% endif %}
+          <a class="link-teal heat-compare" href="/explore/clashes{{ term_q }}">Which courses clash</a>
+        </div>
       </div>
 
       <div class="heat-grid">

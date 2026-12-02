@@ -834,8 +834,26 @@ async def course_page(
     return templates.TemplateResponse(
         request=request,
         name="explore/course.html",
-        context=page_context(request, "explore", term, course=course),
+        context=page_context(request, "explore", term, course=course,
+                             clash_way=_clash_way(course["code"], term)),
     )
+
+
+def _clash_way(code: str, term: tm.TermKey) -> dict[str, str] | None:
+    """
+    The link from a course page to the clash grid for its subject and level,
+    with the course picked out, in the same term. None for a code with no
+    subject and level, which has no neighbourhood to show.
+    """
+    key = cl.subject_level(code)
+    if key is None:
+        return None
+    subject, level = key
+    stay = term_query(term).replace("?", "&")
+    return {
+        "label": f"{subject} {level}000-level courses",
+        "href": f"/explore/clashes?subject={subject}&level={level}&highlight={quote(code)}{stay}",
+    }
 
 
 @router.get("/changes", include_in_schema=False)
@@ -1129,6 +1147,7 @@ async def clashes_page(
     subject: str | None = None,
     level: str | None = None,
     courses: str | None = None,
+    highlight: str | None = None,
 ):
     """
     Which courses clash: a grid of every pair in a subject and level, or in a
@@ -1152,6 +1171,9 @@ async def clashes_page(
         "mode": "picker",
         "words": CLASH_WORDS,
         "anchor": _pair_anchor,
+        # The course a course page sent the reader from, picked out on the
+        # axes. Compared, never echoed into markup unescaped.
+        "highlight": highlight,
         "grid_limit": CLASH_GRID_LIMIT,
         "courses_typed": ", ".join(typed),
     }
@@ -1483,8 +1505,27 @@ async def room_page(
     return templates.TemplateResponse(
         request=request,
         name="explore/room.html",
-        context=page_context(request, "rooms", term, room=room),
+        context=page_context(
+            request, "rooms", term, room=room,
+            double_booked=_double_bookings_in(term, room["code"]),
+            double_booked_anchor=_room_anchor(room["code"]),
+        ),
     )
+
+
+def _double_bookings_in(term: tm.TermKey, room: str) -> int:
+    """
+    How often the room is booked twice in the term's current publication.
+
+    Zero when the clash answers cannot be read: the room's own week is the
+    page, and a missing link is better than an error over it.
+    """
+    try:
+        publication = _compare_publication(term, "current")
+        bookings = _clash_sittings(publication)["rooms"] if publication else []
+    except ExplorerUnavailable:
+        return 0
+    return sum(1 for b in bookings if b.room == room)
 
 
 @router.get("/staff", include_in_schema=False)
