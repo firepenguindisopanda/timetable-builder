@@ -126,6 +126,9 @@ class DoubleBooking:
     room: str
     a: Sitting
     b: Sitting
+    #: The teaching weeks both meet in; empty only when neither lists weeks,
+    #: which means every week.
+    weeks: frozenset[int] = frozenset()
 
 
 def clash_rows(conn: psycopg.Connection, publication_id: int) -> list[dict[str, Any]]:
@@ -359,8 +362,39 @@ def room_double_bookings(rows: Iterable[Mapping[str, Any]]) -> list[DoubleBookin
         held = sorted((_merge(m) for m in by_room[room].values()), key=lambda s: (s.order(), s.course))
         for a, b in combinations(held, 2):
             if a.course != b.course and clashes(a, b):
-                bookings.append(DoubleBooking(room, a, b))
+                bookings.append(DoubleBooking(room, a, b, _shared_weeks(a, b)))
     return bookings
+
+
+def _shared_weeks(a: Sitting, b: Sitting) -> frozenset[int]:
+    """The builder's `sharedWeeks`: no weeks on one side means the other's."""
+    if not a.weeks or not b.weeks:
+        return a.weeks or b.weeks
+    return a.weeks & b.weeks
+
+
+def unplaced_overlaps(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+    """
+    Different courses' weekly classes clashing where there is no real room:
+    `remote` (Remote Teaching) and `placeholder` (no room, or a venue still to
+    be advised). Counted so the rooms page can say how many it left out, not
+    listed: over 1,400 of semester 1's overlaps were these, and none is a room
+    anyone can be double-booked into.
+    """
+    by_place: dict[str, dict[tuple, list[Mapping[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        room = r.get("room")
+        if _weekly(r) and not is_study_space(room):
+            by_place[(room or "").strip()][(r["course"], heat_class_key(r))].append(r)
+
+    counts = {"remote": 0, "placeholder": 0}
+    for place, classes in by_place.items():
+        kind = "remote" if place.lower().startswith("remote") else "placeholder"
+        held = [_merge(m) for m in classes.values()]
+        counts[kind] += sum(
+            1 for a, b in combinations(held, 2) if a.course != b.course and clashes(a, b)
+        )
+    return {kind: n for kind, n in counts.items() if n}
 
 
 def slot_pressure(

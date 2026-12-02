@@ -275,6 +275,29 @@ def test_dated_one_offs_do_not_book_rooms():
     assert cl.room_double_bookings(rows) == []
 
 
+def test_overlaps_outside_real_rooms_are_tallied_not_listed():
+    rows = [
+        row(1, room="Remote Teaching"), row(2, course="PHYS 3160", room="Remote Teaching"),
+        row(3, room="Venue to be advised", day="Friday"),
+        row(4, course="PHYS 3160", room="Venue to be advised", day="Friday"),
+        row(5, room=None, day="Tuesday"), row(6, course="PHYS 3160", room=None, day="Tuesday"),
+        row(7, room="FST CLC", day="Thursday"), row(8, course="PHYS 3160", room="FST CLC", day="Thursday"),
+    ]
+    assert cl.unplaced_overlaps(rows) == {"remote": 1, "placeholder": 2}
+
+
+def test_shared_weeks_name_the_weeks_both_classes_meet():
+    rows = [row(1, room="FST CLC", weeks=range(1, 7)),
+            row(2, course="PHYS 3160", room="FST CLC", weeks=range(5, 13))]
+    [booking] = cl.room_double_bookings(rows)
+    assert booking.weeks == frozenset({5, 6})
+
+
+def test_shared_weeks_with_no_weeks_on_one_side_are_the_others():
+    rows = [row(1, room="FST CLC", weeks=[]), row(2, course="PHYS 3160", room="FST CLC", weeks=[3])]
+    assert cl.room_double_bookings(rows)[0].weeks == frozenset({3})
+
+
 # Slot pressure
 
 
