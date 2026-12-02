@@ -277,7 +277,12 @@ class TestKeyComparison:
         assert not re.search(r"[!=]=\s*settings\.admin_api_key", source), (
             f"{name} compares the admin key with equality"
         )
-        assert "admin_key_matches" in source, f"{name} does not use the helper"
+        assert "guarded_key_matches" in source, f"{name} does not use the helper"
+
+    def test_the_guarded_check_still_compares_in_constant_time(self):
+        import inspect
+
+        assert "admin_key_matches(" in inspect.getsource(main.guarded_key_matches)
 
 
 class TestPublicEndpoints:
@@ -301,30 +306,16 @@ class TestPublicEndpoints:
 
 
 class TestCors:
+    """
+    No other site may call the API from its visitors' browsers unless named in
+    CORS_ALLOW_ORIGINS (test_api_hardening.py); credentials are never allowed.
+    """
+
     def test_credentials_are_not_allowed_cross_origin(self, client):
-        """
-        Wildcard origin plus credentials is rejected by browsers anyway, and
-        would be unsafe if it were not. Nothing here authenticates by cookie.
-        """
         response = client.get("/health", headers={"Origin": "https://evil.example"})
 
         assert response.headers.get("access-control-allow-credentials") is None
-        assert response.headers.get("access-control-allow-origin") == "*"
-
-    def test_preflight_advertises_only_the_headers_in_use(self, client):
-        response = client.options(
-            "/health",
-            headers={
-                "Origin": "https://evil.example",
-                "Access-Control-Request-Method": "GET",
-                "Access-Control-Request-Headers": "x-api-key",
-            },
-        )
-        allowed = response.headers.get("access-control-allow-headers", "").lower()
-
-        assert response.status_code == 200
-        assert "x-api-key" in allowed
-        assert "access-control-allow-credentials" not in response.headers
+        assert response.headers.get("access-control-allow-origin") is None
 
     def test_delete_is_not_an_allowed_method(self, client):
         response = client.options(

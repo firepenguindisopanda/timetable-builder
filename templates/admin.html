@@ -214,11 +214,11 @@
                     <h3 class="tool-title">Upload and extract</h3>
                     <p class="tool-desc">Upload PDF files directly and extract timetable data.</p>
                 </a>
+                {% if dev_tools_enabled %}
                 <a href="/docs" target="_blank" rel="noopener" class="tool-card">
                     <h3 class="tool-title">API docs</h3>
                     <p class="tool-desc">The public timetable API and the admin endpoints.</p>
                 </a>
-                {% if dev_tools_enabled %}
                 <a href="/batch" class="tool-card">
                     <h3 class="tool-title">Batch extract</h3>
                     <p class="tool-desc">Process multiple PDFs from a directory on the server.</p>

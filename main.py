@@ -33,7 +33,8 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Uplo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.templating import Jinja2Templates
@@ -58,6 +59,7 @@ from schemas import (
     TimetableResult,
 )
 from timetable_extractor import extract_timetable, observability
+from timetable_extractor.rate_limit import SlidingWindow
 
 import explore_router
 from timetable_extractor.database import terms as tm
@@ -73,6 +75,12 @@ def get_admin_settings():
     from timetable_extractor.config.db import AdminSettings
 
     return AdminSettings()
+
+
+def reset_rate_limits() -> None:
+    """Forget every count; tests start each case from nothing."""
+    for window in (KEY_FAILURES, UPLOADS_PER_CALLER, UPLOADS_OVERALL):
+        window.reset()
 
 
 def get_dev_settings():
@@ -155,9 +163,49 @@ async def require_admin_key(
             status_code=401,
             detail="Missing X-API-Key header. Log in at /admin/login first.",
         )
-    if not admin_key_matches(x_api_key, settings.admin_api_key):
+    if not guarded_key_matches(x_api_key, settings.admin_api_key):
         raise HTTPException(status_code=403, detail="Invalid API key")
     return x_api_key
+
+
+#: Wrong admin keys allowed in any five minutes, across every caller, before
+#: every key check answers 429 until the window clears. Counted overall
+#: rather than per address because behind the platform's proxy callers may
+#: share one, and a guessing script should not get a fresh allowance by
+#: changing address. The cost: a flood of wrong keys also makes the right
+#: one wait out the window.
+KEY_FAILURES = SlidingWindow(limit=20, seconds=300)
+
+#: The one key KEY_FAILURES counts under.
+_EVERYONE = "everyone"
+
+
+def too_many_requests(window: SlidingWindow, key: str, what: str) -> HTTPException:
+    """A 429 that says when to come back."""
+    wait = max(1, window.retry_after(key))
+    return HTTPException(
+        status_code=429,
+        detail=f"Too many {what}. Try again in {wait} seconds.",
+        headers={"Retry-After": str(wait)},
+    )
+
+
+def guarded_key_matches(supplied: str, configured: str) -> bool:
+    """
+    `admin_key_matches`, behind a limit on wrong guesses.
+
+    Found on 2 Dec 2026: `/admin/verify` and every admin endpoint compared
+    any key sent, as often as it was sent, so the key's only protection was
+    its length. A right key never uses up the allowance; once 20 wrong ones
+    land in five minutes, every check is refused before it is compared.
+    """
+    if KEY_FAILURES.full(_EVERYONE):
+        logger.warning("admin.key_guessing_limited", extra={"event": "admin.key_guessing_limited"})
+        raise too_many_requests(KEY_FAILURES, _EVERYONE, "wrong admin keys")
+    if admin_key_matches(supplied, configured):
+        return True
+    KEY_FAILURES.hit(_EVERYONE)
+    return False
 
 
 observability.configure_logging()
@@ -239,19 +287,46 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    # Served by the routes below, and only on a dev machine. The live site
+    # published a map of every endpoint, the admin ones included, to anyone
+    # who opened /docs (found 2 Dec 2026). The timetable API stays public;
+    # it just is not advertised.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
-# The timetable is public data, so cross-origin reads are allowed by default,
-# but `allow_credentials=True` alongside them was both unsafe and inert:
-# browsers reject a wildcard origin on a credentialed request. Nothing here
-# authenticates with cookies - the admin key travels in a header - so
-# credentialed cross-origin requests are not needed at all.
-# Set CORS_ALLOW_ORIGINS to a comma-separated list to narrow it further.
-CORS_ALLOW_ORIGINS = [
-    origin.strip()
-    for origin in os.environ.get("CORS_ALLOW_ORIGINS", "*").split(",")
-    if origin.strip()
-]
+
+@app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(require_dev_tools)])
+async def openapi_schema():
+    return JSONResponse(app.openapi())
+
+
+@app.get("/docs", include_in_schema=False, dependencies=[Depends(require_dev_tools)])
+async def swagger_docs():
+    return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - docs")
+
+
+@app.get("/redoc", include_in_schema=False, dependencies=[Depends(require_dev_tools)])
+async def redoc_docs():
+    return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
+
+def cors_origins(environ=os.environ) -> list[str]:
+    """
+    The other sites allowed to call this one from their visitors' browsers.
+
+    None by default. Every page that calls the API is served from this site,
+    so same-origin requests need no CORS at all, and calendar apps fetch the
+    subscription feed server to server. The default was `*` until 2 Dec 2026,
+    which let any website use the API through its visitors' browsers. A
+    client on another origin (myAdvisor, if it calls from a browser) is
+    allowed by naming it: CORS_ALLOW_ORIGINS=https://one.example,... .
+    Credentials are never allowed: nothing here authenticates by cookie.
+    """
+    return [o.strip() for o in environ.get("CORS_ALLOW_ORIGINS", "").split(",") if o.strip()]
+
+
+CORS_ALLOW_ORIGINS = cors_origins()
 
 app.add_middleware(
     CORSMiddleware,
@@ -456,19 +531,49 @@ async def admin_verify_key(request: AdminVerifyRequest, settings=Depends(get_adm
     """Check if the provided API key matches the configured admin key."""
     if not settings.admin_api_key:
         raise HTTPException(status_code=500, detail="Admin API key not configured on server")
-    if admin_key_matches(request.api_key, settings.admin_api_key):
+    if guarded_key_matches(request.api_key, settings.admin_api_key):
         return {"valid": True, "message": "Key verified"}
     raise HTTPException(status_code=403, detail="Invalid API key")
 
 
+#: The most PDFs one upload may carry. A student uploads their own one or two;
+#: before 2 Dec 2026 there was no limit, so one request could hand the server
+#: any number of 5 MB files to extract.
+MAX_FILES_PER_UPLOAD = 10
+
+#: Uploads one caller may make in a minute.
+UPLOADS_PER_CALLER = SlidingWindow(limit=10, seconds=60)
+
+#: Uploads the site takes in a minute from everyone together, which holds
+#: even if the proxy makes every caller look like one address.
+UPLOADS_OVERALL = SlidingWindow(limit=60, seconds=60)
+
+
+def caller_of(request: Request) -> str:
+    """The address a request came from, as the server sees it."""
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/extract", response_model=ExtractResponse)
-async def extract_from_upload(files: List[UploadFile] = File(...)):
+async def extract_from_upload(request: Request, files: List[UploadFile] = File(...)):
     """
     Upload one or more CELCAT timetable PDFs and receive structured
-    extraction results as JSON.
+    extraction results as JSON. At most `MAX_FILES_PER_UPLOAD` files, and a
+    few uploads a minute per caller.
     """
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded")
+    if len(files) > MAX_FILES_PER_UPLOAD:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Upload at most {MAX_FILES_PER_UPLOAD} PDFs at a time.",
+        )
+    caller = caller_of(request)
+    if UPLOADS_OVERALL.full(_EVERYONE):
+        raise too_many_requests(UPLOADS_OVERALL, _EVERYONE, "uploads right now")
+    if not UPLOADS_PER_CALLER.hit(caller):
+        raise too_many_requests(UPLOADS_PER_CALLER, caller, "uploads")
+    UPLOADS_OVERALL.hit(_EVERYONE)
 
     tmp_dir = tempfile.mkdtemp(prefix="celcat_")
     try:
