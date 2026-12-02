@@ -115,7 +115,7 @@ def test_a_course_link_stays_in_its_term(client):
 
 
 def test_a_code_without_a_subject_and_level_gets_no_link(client):
-    assert "/explore/clashes" not in client.get("/explore/course/WORKSHOP").text
+    assert "clash-way" not in client.get("/explore/course/WORKSHOP").text
 
 
 def test_the_matrix_picks_out_the_highlighted_course(client):
@@ -141,3 +141,25 @@ def test_a_room_page_survives_the_clash_data_being_unavailable(client, monkeypat
     response = client.get("/explore/room/FST 414")
     assert response.status_code == 200
     assert "/explore/clashes/rooms" not in response.text
+
+
+# The site header
+
+
+def test_every_explorer_page_offers_clashes_in_the_header(client):
+    for url in ("/explore", "/explore/course/COMP 2601", "/explore/room/FST C1"):
+        html = client.get(url).text
+        header = html[html.index('class="masthead-nav"'):html.index("</nav>", html.index('class="masthead-nav"'))]
+        assert '<a href="/explore/clashes" >Clashes</a>' in header, url
+
+
+def test_the_header_keeps_the_term(client):
+    html = client.get("/explore", params={"term": "2026-27-s2"}).text
+    assert 'href="/explore/clashes?term=2026-27-s2"' in html
+
+
+@pytest.mark.parametrize("url", ["/explore/clashes", "/explore/clashes/rooms", "/explore/clashes/history"])
+def test_the_clash_pages_mark_clashes_as_the_current_section(client, url):
+    html = client.get(url).text
+    assert '<a href="/explore/clashes" aria-current="page">Clashes</a>' in html
+    assert '<a href="/explore" aria-current="page">Courses</a>' not in html
