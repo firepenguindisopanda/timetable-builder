@@ -204,6 +204,23 @@ def test_an_unknown_point_is_refused():
         tm.publication_for(Connection(), S1, "latest")
 
 
+def test_term_publications_lists_every_loaded_publication_oldest_first():
+    class ManyCursor(Cursor):
+        def fetchall(self):
+            return [(1, 1, None, "final"), (2, 1, None, "final")]
+
+    class ManyConnection(Connection):
+        def cursor(self):
+            return ManyCursor(self)
+
+    conn = ManyConnection()
+    assert [p["id"] for p in tm.term_publications(conn, S1)] == [1, 2]
+    sql, params = conn.statements[0]
+    assert "WHERE load_revision > 0" in sql
+    assert "ORDER BY COALESCE(published_at, discovered_at), id" in sql
+    assert params == {"year": "2026/2027", "semester": 1}
+
+
 def test_rows_are_read_by_publication_id():
     class RowsCursor(Cursor):
         description = ()

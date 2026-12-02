@@ -334,6 +334,40 @@ def test_overlapping_lists_each_touching_pair_in_timetable_order():
     assert [(a.ids, b.ids) for a, b in pairs] == [((2,), (3,)), ((1,), (4,))]
 
 
+# History
+
+
+def test_history_says_what_each_republish_introduced_and_resolved():
+    p1, p2, p3 = ({"id": i} for i in (1, 2, 3))
+    a, b, c, d = ("A 1", "A 2"), ("B 1", "B 2"), ("C 1", "C 2"), ("D 1", "D 2")
+    h = cl.history([(p1, frozenset({a, b, c})), (p2, frozenset({a, c})), (p3, frozenset({a, c, d}))])
+    assert [(s.publication["id"], s.introduced, s.resolved) for s in h.steps] == [
+        (2, (), (b,)),
+        (3, (d,), ()),
+    ]
+    assert h.resolved == (b,)
+    assert h.introduced == (d,)
+    assert h.unchanged == (a, c)
+
+
+def test_a_pair_that_lapses_and_returns_is_not_unchanged():
+    a = ("A 1", "A 2")
+    h = cl.history([({"id": 1}, frozenset({a})), ({"id": 2}, frozenset()), ({"id": 3}, frozenset({a}))])
+    assert h.unchanged == ()
+    assert h.resolved == () and h.introduced == ()
+
+
+def test_one_publication_has_no_history_to_tell():
+    h = cl.history([({"id": 21}, frozenset({("A 1", "A 2")}))])
+    assert h.steps == ()
+    assert h.unchanged == (("A 1", "A 2"),)
+
+
+def test_unavoidable_pairs_are_picked_from_the_verdicts():
+    verdicts = {("A", "B"): cl.UNAVOIDABLE, ("A", "C"): cl.AVOIDABLE, ("B", "C"): cl.SHARED}
+    assert cl.unavoidable_pairs(verdicts) == frozenset({("A", "B")})
+
+
 # Reading
 
 
@@ -353,6 +387,41 @@ def test_codes_resolve_as_typed(monkeypatch):
     assert cl.resolve_codes(Connection(), ["COMP2601", "NOPE 1"]) == {
         "COMP2601": "COMP 2601", "NOPE 1": None,
     }
+
+
+def test_many_publications_are_read_in_one_query_and_split():
+    class Cursor:
+        description = [type("C", (), {"name": n})() for n in ("publication_id", "id", "course")]
+
+        def __init__(self, log):
+            self.log = log
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            self.log.append((" ".join(sql.split()), params))
+
+        def fetchall(self):
+            return [(1, 10, "A"), (2, 20, "B"), (1, 11, "C")]
+
+    class Connection:
+        def __init__(self):
+            self.log = []
+
+        def cursor(self):
+            return Cursor(self.log)
+
+    conn = Connection()
+    found = cl.clash_rows_many(conn, [1, 2, 3])
+    assert len(conn.log) == 1
+    assert "s.publication_id = ANY(%s)" in conn.log[0][0]
+    assert [r["id"] for r in found[1]] == [10, 11]
+    assert [r["id"] for r in found[2]] == [20]
+    assert found[3] == []
 
 
 def test_rows_are_read_by_publication_id():

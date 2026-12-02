@@ -231,6 +231,29 @@ def publication_for(
     }
 
 
+def term_publications(conn: psycopg.Connection, term: TermKey) -> list[dict[str, Any]]:
+    """
+    Every loaded publication of the term, oldest first, in the order
+    `publication_for` reads `first` by: what clash history walks through.
+    `publication_for` answers only the two ends.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, load_revision, published_at, stage
+              FROM publications
+             WHERE load_revision > 0
+               AND academic_year = %(year)s AND semester = %(semester)s
+             ORDER BY COALESCE(published_at, discovered_at), id
+            """,
+            params(term),
+        )
+        return [
+            {"id": pid, "load_revision": revision, "published_at": published_at, "stage": stage}
+            for pid, revision, published_at, stage in cur.fetchall()
+        ]
+
+
 def publication_terms(conn: psycopg.Connection) -> dict[int, TermKey]:
     """
     Every loaded publication's term, by id.

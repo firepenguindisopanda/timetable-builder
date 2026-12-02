@@ -74,6 +74,14 @@ class FakeWarehouse:
         if name == "clash_rows":
             (publication_id,) = args
             return self.rows[publication_id]
+        if name == "term_publications":
+            (term,) = args
+            if term == S1:
+                return [{**PUBLICATIONS[S1], "id": 15}, PUBLICATIONS[S1]]
+            return [PUBLICATIONS[S2]]
+        if name == "clash_rows_many":
+            (ids,) = args
+            return {i: self.rows[16 if i == 15 else i] for i in ids}
         if name == "resolve_codes":
             (raws,) = args
             return {raw: RESOLVED.get(raw.lower()) for raw in raws}
@@ -150,7 +158,7 @@ def test_a_subject_and_level_gets_a_grid_of_verdicts(client):
 
 def test_every_cell_says_its_verdict_in_words(client):
     html = client.get(URL, params={"subject": "comp", "level": "2"}).text
-    assert 'aria-label="COMP 2601 and COMP 2602: cannot take both"' in html
+    assert 'aria-label="COMP 2601 and COMP 2602: cannot take both' in html
     assert '<span class="visually-hidden">COMP 2601 and COMP 2603: no clash</span>' in html
 
 
@@ -205,6 +213,26 @@ def test_more_than_forty_courses_asks_for_a_narrower_list(client, warehouse):
     html = client.get(URL, params={"subject": "COMP", "level": "2"}).text
     assert "41 courses" in html
     assert "data-pair=" not in html
+
+
+# What history adds
+
+
+def test_a_pair_unavoidable_in_every_publication_is_marked_unchanged(client):
+    html = client.get(URL, params={"subject": "COMP", "level": "2"}).text
+    assert 'data-unchanged' in html[html.index('data-pair="COMP 2601|COMP 2602"') - 200:html.index('data-pair="COMP 2601|COMP 2602"') + 200]
+    assert "cannot take both, unchanged through every republish" in html
+
+
+def test_a_grid_without_unavoidable_pairs_does_not_read_the_history(client, warehouse):
+    client.get(URL)
+    client.get(URL, params={"courses": "COMP 2601, COMP 2603"})
+    assert warehouse.asked("term_publications") == []
+
+
+def test_a_term_with_one_publication_marks_nothing(client):
+    html = client.get(URL, params={"term": "2026-27-s2", "courses": "COMP 2601"}).text
+    assert "data-unchanged" not in html
 
 
 # Terms and caching
