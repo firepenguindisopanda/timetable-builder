@@ -1,0 +1,50 @@
+[
+  {
+    "name": "same day, times intersect, same weeks",
+    "a": {"day": "Monday", "start": "09:00", "end": "11:00", "weeks": [1, 2, 3]},
+    "b": {"day": "Monday", "start": "10:00", "end": "12:00", "weeks": [1, 2, 3]},
+    "collide": true
+  },
+  {
+    "name": "touching intervals do not overlap",
+    "a": {"day": "Monday", "start": "10:00", "end": "11:00", "weeks": [1, 2, 3]},
+    "b": {"day": "Monday", "start": "11:00", "end": "12:00", "weeks": [1, 2, 3]},
+    "collide": false
+  },
+  {
+    "name": "different days",
+    "a": {"day": "Monday", "start": "10:00", "end": "11:00", "weeks": [1]},
+    "b": {"day": "Tuesday", "start": "10:00", "end": "11:00", "weeks": [1]},
+    "collide": false
+  },
+  {
+    "name": "disjoint weeks never meet",
+    "a": {"day": "Wednesday", "start": "13:00", "end": "15:00", "weeks": [1, 3, 5]},
+    "b": {"day": "Wednesday", "start": "13:00", "end": "15:00", "weeks": [2, 4, 6]},
+    "collide": false
+  },
+  {
+    "name": "one shared week is enough",
+    "a": {"day": "Wednesday", "start": "13:00", "end": "15:00", "weeks": [1, 2, 3, 4, 5, 6]},
+    "b": {"day": "Wednesday", "start": "14:00", "end": "16:00", "weeks": [6, 7, 8]},
+    "collide": true
+  },
+  {
+    "name": "no weeks on one side counts as every week",
+    "a": {"day": "Thursday", "start": "08:00", "end": "10:00", "weeks": []},
+    "b": {"day": "Thursday", "start": "09:00", "end": "10:00", "weeks": [12]},
+    "collide": true
+  },
+  {
+    "name": "no weeks on either side",
+    "a": {"day": "Friday", "start": "17:00", "end": "19:00", "weeks": []},
+    "b": {"day": "Friday", "start": "18:00", "end": "20:00", "weeks": []},
+    "collide": true
+  },
+  {
+    "name": "one interval inside the other",
+    "a": {"day": "Saturday", "start": "09:00", "end": "13:00", "weeks": [2]},
+    "b": {"day": "Saturday", "start": "10:00", "end": "11:00", "weeks": [2]},
+    "collide": true
+  }
+]
