@@ -25,9 +25,12 @@
          admin-only items above get unhidden from. #}
     </nav>
     <span id="healthDot" class="api-dot"><span class="d-none d-md-inline">API Online</span></span>
+    {# The docs are served only where DEV_TOOLS is set (main.py). #}
+    {% if dev_tools_enabled %}
     <a href="/docs" target="_blank" class="masthead-tool">
       <i class="bi bi-braces"></i><span class="d-none d-md-inline"> API Docs</span>
     </a>
+    {% endif %}
   </div>
 </header>
 {% endmacro %}

@@ -10,6 +10,7 @@ A test about the default term moves the clock itself.
 
 from __future__ import annotations
 
+import sys
 from datetime import date
 
 import pytest
@@ -24,3 +25,15 @@ SEMESTER_1_DAY = date(2026, 11, 10)
 def campus_day(monkeypatch):
     monkeypatch.setattr(explore_router, "campus_today", lambda: SEMESTER_1_DAY)
     return SEMESTER_1_DAY
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    """
+    Each test starts with empty upload and admin-key limits, so a test that
+    uploads or tries a wrong key is never refused for what another did.
+    Only once main is imported: plenty of tests never load the app.
+    """
+    if "main" in sys.modules:
+        sys.modules["main"].reset_rate_limits()
+    yield
