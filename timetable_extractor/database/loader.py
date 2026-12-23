@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterable
 
 import psycopg
 
-from timetable_extractor.constants import DEFAULT_SOURCE, SOURCES
+from timetable_extractor.constants import CAMPUS_TZ, DEFAULT_SOURCE, SOURCES
 from timetable_extractor.database.changes import previous_publication, store_diff
 from timetable_extractor.database.courses import (
     build_code_index,
@@ -168,14 +168,21 @@ class LoadStats:
 
 
 def parse_published_at(xml_text: str) -> datetime | None:
-    """Read the timestamp CELCAT prints in the finder.xml footer."""
+    """
+    Read the timestamp CELCAT prints in the finder.xml footer, in campus time.
+
+    It names no zone. Returned without one, Postgres took it as UTC and every
+    publication up to 22 read four hours early: UWI's "1:56:36 PM" on 18 Dec
+    2026 showed on the site as 09:56. The server's own Last-Modified, 18:01
+    UTC, is five minutes after 13:56 in Trinidad.
+    """
     match = _PUBLISHED.search(xml_text)
     if not match:
         return None
     stamp = f"{match.group(1)} {match.group(2).replace(' ', '')}"
     for fmt in ("%d-%b-%y %I:%M:%S%p", "%d-%b-%Y %I:%M:%S%p"):
         try:
-            return datetime.strptime(stamp, fmt)
+            return datetime.strptime(stamp, fmt).replace(tzinfo=CAMPUS_TZ)
         except ValueError:
             continue
     return None

@@ -30,6 +30,7 @@ from fastapi.templating import Jinja2Templates
 import static_version
 from timetable_extractor import ics
 from timetable_extractor import subscription as sub
+from timetable_extractor.constants import CAMPUS_TZ
 from timetable_extractor.database import changes as cq
 from timetable_extractor.database import clashes as cl
 from timetable_extractor.database import compare as cmp
@@ -53,6 +54,9 @@ SLOW_QUERY_MS = 500.0
 def long_date(value: datetime, year: bool = True) -> str:
     """Render a date as "11 September 2026", with no leading zero on the day.
 
+    In campus time: the database returns UTC, where anything UWI publishes
+    after 8pm already falls on the next day.
+
     The obvious spelling is ``strftime("%-d %B %Y")``, and that is what the
     changes page used until it was run on Windows. ``%-d`` is a glibc
     extension: it works on the Linux deployment and raises ``ValueError:
@@ -60,6 +64,8 @@ def long_date(value: datetime, year: bool = True) -> str:
     `/explore/changes` tests failed on a developer machine while the live page
     rendered perfectly. Formatting the day separately is portable.
     """
+    if value.tzinfo is not None:
+        value = value.astimezone(CAMPUS_TZ)
     tail = value.strftime("%B %Y") if year else value.strftime("%B")
     return f"{value.day} {tail}"
 
@@ -1881,9 +1887,6 @@ async def timetable_changes(
 #: ten times in nine weeks, so a day is too slow; Google ignores the hint and
 #: takes 8-24 hours whatever it says, which the page tells students.
 FEED_REFRESH_HOURS = 6
-
-#: Campus time, for dating a note "today". Trinidad never shifts.
-CAMPUS_TZ = timezone(timedelta(hours=-4))
 
 
 def _short_date(value: datetime) -> str:
