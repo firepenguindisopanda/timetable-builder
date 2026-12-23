@@ -6,6 +6,10 @@ from __future__ import annotations
 
 import urllib.parse
 from dataclasses import dataclass
+from datetime import timedelta, timezone
+
+#: Campus time. Trinidad never shifts, so a fixed offset is exact.
+CAMPUS_TZ = timezone(timedelta(hours=-4))
 
 # Day names are rendered rotated/reversed in CELCAT PDFs
 REVERSED_DAYS: dict[str, str] = {
