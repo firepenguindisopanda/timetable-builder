@@ -146,12 +146,25 @@ def study_rooms(conn: psycopg.Connection, term: TermKey) -> list[str]:
     loaded it first, so semester 2's registry reached only the 14 rooms new
     in it (27 Nov 2026). A room resource's name is its code, then a comma and
     its full name, as `load_index` splits it.
+
+    Listed by the publication means its id falls between the resource's first
+    and last seen, within the publication's own source. Matching last seen
+    alone held only while each term had an address of its own: the final
+    semester 2 timetable replaced semester 1 at the root address on 18 Dec
+    2026, 199 of semester 1's 207 rooms keep the same PDF link there, and
+    loading it would have left semester 1 with the other 8. A room that left
+    the index and came back counts throughout, which the bookings check below
+    makes harmless: it is shown only if the term books it.
     """
     with conn.cursor() as cur:
         cur.execute(
             f"""
-            SELECT name FROM resources
-             WHERE kind = 'room' AND last_seen_publication = {TERM_PUBLICATION}
+            SELECT r.name
+              FROM resources r
+              JOIN publications p ON p.id = {TERM_PUBLICATION}
+             WHERE r.kind = 'room'
+               AND r.source = p.source
+               AND p.id BETWEEN r.first_seen_publication AND r.last_seen_publication
             """,
             params(term),
         )
