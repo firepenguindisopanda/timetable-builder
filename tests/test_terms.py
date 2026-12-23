@@ -202,6 +202,20 @@ def test_free_rooms_reads_the_terms_own_registry():
     assert "FROM term_sessions" in conn.statements[1][0]
 
 
+def test_free_rooms_keeps_a_terms_registry_once_the_next_term_takes_its_address():
+    """
+    The final semester 2 timetable is published where semester 1 was, so a
+    room in both has semester 2 as its last seen. Semester 1's registry is
+    what was listed at its publication, from its own source, not what was
+    last listed there.
+    """
+    conn = Connection([("FST C1, Lecture Room",)], [("FST C1",)])
+    assert free_rooms.study_rooms(conn, S1) == ["FST C1"]
+    registry_sql = conn.statements[0][0]
+    assert "BETWEEN r.first_seen_publication AND r.last_seen_publication" in registry_sql
+    assert "r.source = p.source" in registry_sql
+
+
 def test_a_since_from_another_term_is_not_diffed_across_terms():
     conn = Connection()
     assert changes._publication_in_term(conn, 16, S2) is False
