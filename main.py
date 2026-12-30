@@ -34,7 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.templating import Jinja2Templates
@@ -59,6 +59,7 @@ from schemas import (
     TimetableResult,
 )
 from timetable_extractor import extract_timetable, observability
+from timetable_extractor import crawlers
 from timetable_extractor.rate_limit import SlidingWindow
 
 import explore_router
@@ -79,7 +80,9 @@ def get_admin_settings():
 
 def reset_rate_limits() -> None:
     """Forget every count; tests start each case from nothing."""
-    for window in (KEY_FAILURES, UPLOADS_PER_CALLER, UPLOADS_OVERALL):
+    for window in (
+        KEY_FAILURES, UPLOADS_PER_CALLER, UPLOADS_OVERALL, crawlers.PREVIEW_FETCHES
+    ):
         window.reset()
 
 
@@ -341,6 +344,32 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 @app.middleware("http")
+async def turn_crawlers_away(request: Request, call_next):
+    """
+    Refuse bulk crawlers before a page reads the warehouse (`crawlers.py`).
+
+    Declared before `request_telemetry`, which puts it inside: a refusal is
+    still timed, logged and given a request id. The crawler is named in the
+    message itself because the platform's log view shows only the message,
+    which is why the December crawl could be traced to a network but not to
+    a User-Agent.
+    """
+    refused = crawlers.refusal(request.headers.get("user-agent"), request.url.path)
+    if refused is None:
+        return await call_next(request)
+    status, name, wait = refused
+    logger.info(
+        "crawler refused: %s %s", name, status,
+        extra={"event": "crawler_refused", "crawler": name, "status": status},
+    )
+    return PlainTextResponse(
+        "Automated crawling of these pages is not allowed. See /robots.txt.\n",
+        status_code=status,
+        headers={"Retry-After": str(wait)} if wait else None,
+    )
+
+
+@app.middleware("http")
 async def request_telemetry(request: Request, call_next):
     """
     Give every request an id, time it, and log the outcome.
@@ -443,6 +472,14 @@ def _page_context(request: Request, active: str) -> dict:
 assets_dir = Path(__file__).resolve().parent / "assets"
 if assets_dir.exists():
     app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+
+@app.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
+async def robots():
+    """Which pages crawlers may read (`crawlers.py`)."""
+    return PlainTextResponse(
+        crawlers.ROBOTS_TXT, headers={"Cache-Control": "public, max-age=3600"}
+    )
 
 
 @app.get("/favicon.ico", include_in_schema=False)
