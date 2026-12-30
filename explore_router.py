@@ -16,7 +16,7 @@ import hashlib
 import logging
 import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -78,9 +78,27 @@ templates.env.globals["asset_version"] = static_version.asset_version()
 # Python for it rather than doing minute maths in Jinja.
 templates.env.globals["week_layout"] = eq.week_layout
 
-# How long a cached query stays fresh. The underlying data changes when the
-# warehouse is reloaded, which is a daily event at most.
+#: How stale the cache may be when a request is about to read the warehouse
+#: anyway. The database is awake for that, so asking whether it has changed
+#: costs nothing extra, and it keeps new classes from being mixed with an old
+#: publication's for longer than this.
 CACHE_TTL_SECONDS = 300
+
+#: How long answers already in memory are served before asking whether the
+#: warehouse has changed. Neon bills for time awake and sleeps after five idle
+#: minutes, so the old rule, everything expiring every five minutes, kept it
+#: awake for as long as anyone was browsing: the project's 100 CU-hours were
+#: gone by 30 Dec 2026. A reload is therefore live within half an hour.
+WAREHOUSE_CHECK_SECONDS = 1800
+
+#: Entries are dropped after a day even if the warehouse reports no change, in
+#: case it is ever edited by hand in a way `warehouse_stamp` does not cover.
+CACHE_MAX_AGE_SECONDS = 86_400
+
+#: Entries held, least recently used dropped first. Two terms' course, room,
+#: lecturer and session answers come to about 6,000, at 6 KB each on average
+#: (rooms 20 KB), and a URL can name anything, so there has to be a bound.
+CACHE_MAX_ENTRIES = 6_000
 
 
 # Connection pool
@@ -234,8 +252,18 @@ def query(fn: Callable[..., Any], *args: Any) -> Any:
 
 # Cache
 
-_cache: dict[str, tuple[float, Any]] = {}
+_cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
 _cache_lock = threading.Lock()
+
+#: What the warehouse looked like when it was last asked, and when that was.
+#: None until the first check, which therefore drops whatever was cached
+#: before it: nothing says which state of the warehouse that came from.
+_warehouse_stamp: Any = None
+_warehouse_checked_at = time.monotonic()
+
+#: Counts the times the cache was emptied. An answer read before an emptying
+#: and stored after it would otherwise outlive the data it came from.
+_cache_generation = 0
 
 
 #: Hit and miss counts per key, so cache effectiveness is a question the logs
@@ -247,6 +275,49 @@ _cache_stats: Counter[str] = Counter()
 MISSING = object()
 
 
+def refresh_cache(max_age: float = CACHE_TTL_SECONDS) -> None:
+    """
+    Empty the cache if the warehouse has changed, asking it only when the last
+    answer is older than `max_age` seconds.
+
+    With the warehouse unreachable the cache is kept: a page that was right
+    an hour ago is better than an error, and the next attempt waits its turn
+    rather than making every request sit through a connection timeout.
+    """
+    global _warehouse_stamp, _warehouse_checked_at, _cache_generation
+    with _cache_lock:
+        now = time.monotonic()
+        if now - _warehouse_checked_at < max_age:
+            return
+        # Claimed before asking, so concurrent requests ask once.
+        _warehouse_checked_at = now
+    try:
+        stamp = query(tm.warehouse_stamp)
+    except ExplorerUnavailable:
+        logger.warning(
+            "explore.cache_kept_unchecked",
+            extra={"event": "explore.cache_kept_unchecked"},
+        )
+        return
+    with _cache_lock:
+        if stamp == _warehouse_stamp:
+            return
+        _warehouse_stamp = stamp
+        _cache.clear()
+        _cache_generation += 1
+    logger.info("explore.cache_expired", extra={"event": "explore.cache_expired"})
+
+
+def _lookup(key: str) -> Any:
+    """The live entry for `key`, marked as just used, or MISSING."""
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit is None or time.monotonic() - hit[0] >= CACHE_MAX_AGE_SECONDS:
+            return MISSING
+        _cache.move_to_end(key)
+        return hit[1]
+
+
 def cache_get(key: str, stat: str | None = None) -> Any:
     """
     A cached value, or MISSING if it is absent or stale.
@@ -255,31 +326,39 @@ def cache_get(key: str, stat: str | None = None) -> Any:
     per-course keys: counted under their own names, 1,082 course codes would
     bury the handful of aggregates the ops endpoint exists to report.
     """
-    now = time.monotonic()
+    refresh_cache(WAREHOUSE_CHECK_SECONDS)
+    value = _lookup(key)
     with _cache_lock:
-        hit = _cache.get(key)
-        if hit and now - hit[0] < CACHE_TTL_SECONDS:
-            _cache_stats[f"{stat or key}.hit"] += 1
-            return hit[1]
-
-    _cache_stats[f"{stat or key}.miss"] += 1
-    return MISSING
+        _cache_stats[f"{stat or key}.{'miss' if value is MISSING else 'hit'}"] += 1
+    if value is MISSING:
+        # The caller is about to read the warehouse, so check it now.
+        refresh_cache(CACHE_TTL_SECONDS)
+    return value
 
 
-def cache_put(key: str, value: Any) -> None:
-    """Store a value against the current clock."""
+def cache_put(key: str, value: Any, generation: int | None = None) -> None:
+    """
+    Store a value. Given the `generation` it was read under, it is dropped
+    instead if the cache has been emptied since.
+    """
     with _cache_lock:
+        if generation is not None and generation != _cache_generation:
+            return
         _cache[key] = (time.monotonic(), value)
+        _cache.move_to_end(key)
+        while len(_cache) > CACHE_MAX_ENTRIES:
+            _cache.popitem(last=False)
 
 
-def cached(key: str, producer: Callable[[], Any]) -> Any:
-    """Memoise a query result for CACHE_TTL_SECONDS."""
-    value = cache_get(key)
+def cached(key: str, producer: Callable[[], Any], stat: str | None = None) -> Any:
+    """Memoise a query result until the warehouse changes."""
+    value = cache_get(key, stat)
     if value is not MISSING:
         return value
 
+    generation = _cache_generation
     value = producer()
-    cache_put(key, value)
+    cache_put(key, value, generation)
 
     logger.debug(
         "explore.cache_miss",
@@ -305,11 +384,10 @@ def cache_stats() -> dict[str, Any]:
 
 
 #: Answers fixed by a publication's id and revision, kept for the life of the
-#: process rather than `CACHE_TTL_SECONDS`. A loaded publication never
-#: changes and `--replace` bumps its revision, so these cannot go stale, and
-#: clash history over semester 1's 16 publications took 3.7 seconds to work
-#: out: paying that every five minutes would make the page slow for most of
-#: its readers. Bounded by the publications loaded, a few dozen.
+#: process, through every emptying of the cache above. A loaded publication
+#: never changes and `--replace` bumps its revision, so these cannot go stale,
+#: and clash history over semester 1's 16 publications took 3.7 seconds to
+#: work out, which no reader should pay because an unrelated term was loaded. Bounded by the publications loaded, a few dozen.
 _publication_store: dict[str, Any] = {}
 
 
@@ -330,11 +408,15 @@ def cached_for_publication(key: str, producer: Callable[[], Any]) -> Any:
 def clear_cache(keep_publications: bool = False) -> None:
     """
     Drop every cached result; used after the warehouse is reloaded.
-    `keep_publications` drops only what expires anyway, as a test of what a
-    reader sees once the TTL has passed.
+    `keep_publications` drops only what a reload drops anyway, as a test of
+    what a reader sees after one.
     """
+    global _warehouse_stamp, _warehouse_checked_at, _cache_generation
     with _cache_lock:
         _cache.clear()
+        _cache_generation += 1
+        _warehouse_stamp = None
+        _warehouse_checked_at = time.monotonic()
         if not keep_publications:
             _publication_store.clear()
     logger.info("explore.cache_cleared", extra={"event": "explore.cache_cleared"})
@@ -827,7 +909,11 @@ async def course_page(
 ):
     """One course: its week pattern, its grid, and every session."""
     try:
-        course = query(eq.course_detail, term, code)
+        course = cached(
+            term_key(f"course:{code}", term),
+            lambda: query(eq.course_detail, term, code),
+            stat="course",
+        )
     except ExplorerUnavailable as exc:
         return _unavailable(request, "explore", str(exc))
 
@@ -1501,7 +1587,11 @@ async def room_page(
 ):
     """One room's week."""
     try:
-        room = query(eq.room_detail, term, code)
+        room = cached(
+            term_key(f"room:{code}", term),
+            lambda: query(eq.room_detail, term, code),
+            stat="room",
+        )
     except ExplorerUnavailable as exc:
         return _unavailable(request, "rooms", str(exc))
 
@@ -1555,7 +1645,11 @@ async def staff_detail_page(
 ):
     """One lecturer's teaching week."""
     try:
-        person = query(eq.staff_detail, term, name)
+        person = cached(
+            term_key(f"staff:{name}", term),
+            lambda: query(eq.staff_detail, term, name),
+            stat="staff",
+        )
     except ExplorerUnavailable as exc:
         return _unavailable(request, "staff", str(exc))
 
@@ -1629,6 +1723,9 @@ async def timetable_publication(term: tm.TermKey = Depends(term_param)):
     """
     try:
         current = query(eq.publication_identity, term)
+        # The database is awake for that query, so `terms` below may as well
+        # be no older than it was when everything expired in five minutes.
+        refresh_cache()
         # The label is shown, not used: the term itself dates the weeks, so
         # a cached label cannot make the id, the revision or the dates wrong.
         label = cached(term_key("semester", term), lambda: query(eq.current_semester, term))
@@ -1747,8 +1844,11 @@ async def timetable_sessions(
                 courses[code] = hit
 
         if misses:
+            generation = _cache_generation
             for course in query(eq.sessions_for_courses, term, misses):
-                cache_put(term_key(f"sessions:{course['code']}", term), course)
+                cache_put(
+                    term_key(f"sessions:{course['code']}", term), course, generation
+                )
                 courses[course["code"]] = course
     except ExplorerUnavailable as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
@@ -1836,10 +1936,17 @@ async def timetable_changes(
         # `EDMA 1142` - which is the one answer "not found" cannot give.
         asked = list(resolved) + unresolved
 
-        # Not cached per code set: the key would be unbounded in the number of
-        # distinct course combinations, and the stored path is an indexed read.
-        # The browser is told to hold the answer for five minutes instead.
-        result = query(cq.changes_for_courses, term, asked, since) if asked else None
+        # A returning student's page asks this on every visit. The cache is
+        # bounded, so the many possible course combinations cannot fill it.
+        result = (
+            cached(
+                term_key(f"changes_for:{since}:{','.join(asked)}", term),
+                lambda: query(cq.changes_for_courses, term, asked, since),
+                stat="changes_for",
+            )
+            if asked
+            else None
+        )
     except ExplorerUnavailable as exc:
         return JSONResponse({"error": str(exc)}, status_code=503)
 
@@ -1965,8 +2072,11 @@ async def timetable_calendar(
             else:
                 current[code] = hit
         if misses:
+            generation = _cache_generation
             for course in query(eq.sessions_for_courses, term, sorted(misses)):
-                cache_put(term_key(f"sessions:{course['code']}", term), course)
+                cache_put(
+                    term_key(f"sessions:{course['code']}", term), course, generation
+                )
                 current[course["code"]] = course
         by_token_code = {
             code: current[p] for code, p in published.items() if p and p in current
@@ -1985,10 +2095,11 @@ async def timetable_calendar(
         if stale and token.publication_id != publication_id:
             known = cached("publication_ids", lambda: query(eq.publication_ids))
             if token.publication_id in known:
-                previous = query(
-                    eq.publication_slots,
-                    sorted({w.code for w in token.courses}),
-                    token.publication_id,
+                codes = sorted({w.code for w in token.courses})
+                previous = cached(
+                    f"slots:{token.publication_id}:{','.join(codes)}",
+                    lambda: query(eq.publication_slots, codes, token.publication_id),
+                    stat="slots",
                 )
     except ExplorerUnavailable:
         return _feed_error(503, "The timetable is not reachable right now.")

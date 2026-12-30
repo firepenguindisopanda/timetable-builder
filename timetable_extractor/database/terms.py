@@ -254,6 +254,31 @@ def term_publications(conn: psycopg.Connection, term: TermKey) -> list[dict[str,
         ]
 
 
+def warehouse_stamp(conn: psycopg.Connection) -> tuple[Any, ...]:
+    """
+    A value that differs whenever anything the site shows has changed.
+
+    The page cache holds its answers until this moves
+    (`explore_router.refresh_cache`), so it must cover every kind of write: a
+    publication loaded, reloaded (`load_revision`) or corrected in place, a
+    diff rewritten (its rows get new ids), and an update check recorded or
+    tied to its publication. Small tables only, so asking costs next to
+    nothing.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT (SELECT string_agg(concat_ws('|', id, load_revision,
+                                                published_at, stage), ',' ORDER BY id)
+                      FROM publications),
+                   (SELECT max(id) FROM publication_changes),
+                   (SELECT max(id) FROM sync_runs),
+                   (SELECT count(publication_id) FROM sync_runs)
+            """
+        )
+        return tuple(cur.fetchone() or ())
+
+
 def publication_terms(conn: psycopg.Connection) -> dict[int, TermKey]:
     """
     Every loaded publication's term, by id.
