@@ -8,9 +8,12 @@
    12-segment week meter is the recurring unit of the design, and the
    campus heat grid on the landing page is the same data at campus scale.
 
-   Everything else stays deliberately quiet: a cool limestone ground,
-   deep navy ink, one saffron accent for the week band and one teal for
-   rooms. Precision over decoration - this is a reference document.
+   The surface is soft: one matte blue-grey, controls raised or pressed by a
+   pair of shadows lit from the top left (NEUMORPHISM-SPEC.md). Four kinds of
+   part, and no others: a large raised panel (--raise), a small raised control
+   (--raise-sm), a pressed tray, input or selected control (--press), and
+   anything inside a tray, which is flat. Teal is the one accent and marks
+   what is on; gold stays with the data it has always named, the week band.
 */
 
 /* Tokens */
@@ -18,44 +21,62 @@
 :root {
     color-scheme: light dark;
 
-    --paper:        #E9EDF0;
-    --paper-sunk:   #DFE5EA;
-    --card:         #FFFFFF;
+    /* One matte colour for the page and every control (NEUMORPHISM-SPEC.md).
+       Depth comes from the shadow pairs below, never from a second fill, so
+       --paper and --card are the same colour under their old names. */
+    --paper:        #DFE8F3;
+    --card:         var(--paper);
+    /* A shade down, for flat insets such as chips. Not a control fill. */
+    --paper-sunk:   #D6E0ED;
+    /* Raised parts tilt very slightly toward the light, top left. */
+    --fill:         linear-gradient(145deg, #E8F0F9, #D8E2EF);
 
-    --ink:          #0D1B2A;
-    --ink-2:        #47596A;
-    /* Tertiary text. Was #7E8D99, 3.4:1 on white and 2.7:1 on paper-sunk,
-       below WCAG's 4.5:1 for small text; now at least 4.57:1 on every
-       surface. The dark value went from 3.5:1 to at least 4.92:1. */
-    --ink-3:        #56677A;
+    --ink:          #26344F;
+    --ink-2:        #52617D;
+    --ink-3:        #52617D;
 
-    --rule:         #CBD5DC;
-    --rule-soft:    #E2E8ED;
-    /* The edge of a control. --rule is 1.5:1 on white, too faint to find a
-       button by; this is at least 3:1 on every surface (WCAG 1.4.11). */
-    --rule-strong:  #74838F;
+    /* Hairlines between rows of data. Controls have no line of their own. */
+    --rule:         #B4C2D6;
+    --rule-soft:    #C8D4E4;
+    --rule-strong:  #6C7B96;
 
-    /* Bright enough to read as gold rather than ochre. Text never sits on
-       white in this colour - that is what --gold-ink is for - and text on a
-       gold surface is dark, so the accent can afford the brightness. */
+    /* Gold is data: the weeks a class runs, labs, how busy an hour is. It is
+       2.4:1 on the base, so text takes --gold-ink. */
     --gold:         #C9880A;
     --gold-ink:     #6E4605;
-    --gold-soft:    #F6E8C4;
+    --gold-soft:    color-mix(in srgb, var(--gold) 12%, var(--paper));
 
+    /* The one accent: links, focus and whatever is on. */
     --teal:         #0A6B66;
-    --teal-soft:    #D5EBE9;
+    --teal-soft:    color-mix(in srgb, var(--teal) 5%, var(--paper));
 
     --coral:        #AF3629;
-    --coral-soft:   #F6DDD9;
+    --coral-soft:   color-mix(in srgb, var(--coral) 12%, var(--paper));
 
-    --green:        #2C7A47;
-    --amber:        #9A6600;
+    --green:        #24663B;
+    --amber:        #7A5000;
 
-    --shadow: 0 1px 2px rgba(13, 27, 42, 0.06),
-              0 4px 16px rgba(13, 27, 42, 0.05);
-    /* The one shadow for things that float over the page: dialogs, the
-       drawer, menus and toasts. Cards and panels take a border instead. */
-    --shadow-overlay: 0 8px 24px rgba(13, 27, 42, 0.16);
+    /* The shadow colours. Light always comes from the top left. */
+    --shade:        rgba(134, 158, 194, 0.62);
+    --shade-in:     rgba(134, 158, 194, 0.68);
+    --light:        rgba(255, 255, 255, 0.98);
+    --lit:          inset 1px 1px 1px rgba(255, 255, 255, 0.8);
+
+    /* Large parts, small parts, and pressed or input parts. */
+    --raise:    -11px -11px 24px var(--light), 12px 13px 28px var(--shade), var(--lit);
+    --raise-sm: -5px -5px 12px var(--light), 6px 6px 14px var(--shade), var(--lit);
+    --raise-hover: -3px -3px 7px var(--light), 3px 3px 8px var(--shade), var(--lit);
+    --press:    inset 4px 4px 8px var(--shade-in), inset -4px -4px 8px var(--light);
+    /* Things that float over the page: dialogs, the drawer, menus, toasts.
+       The dark half only: the white half glowed against a dimmed page. */
+    --shadow-overlay: 0 18px 44px rgba(56, 76, 110, 0.45), var(--lit);
+    --veil:     rgba(38, 52, 79, 0.42);
+
+    /* No borders, until someone's device asks for them (below). */
+    --edge:     0 solid transparent;
+    /* A wash for hover inside a tray. Translucent, or it would paint over the
+       tray's own inner shadow. */
+    --hover:    color-mix(in srgb, var(--ink) 6%, transparent);
 
     /* One focus ring for every control (REDESIGN-SPEC.md 4.5). Teal, because
        the primary button is gold and a gold ring vanished against it. */
@@ -88,9 +109,15 @@
        WCAG 2.5.8). Switched by (pointer: coarse) below. */
     --control-h: 36px;
 
-    --r-sm: 2px;
-    --r-md: 4px;
-    --r-lg: 6px;
+    /* Controls, trays, panels. --r-data is for marks inside a tray, which
+       sit too close together to be round. */
+    --r-sm: 15px;
+    --r-md: 18px;
+    --r-lg: 24px;
+    --r-data: 4px;
+
+    /* The least space between two raised controls, or their shadows collide. */
+    --gap-control: 14px;
 
     --measure: 1180px;
 
@@ -101,39 +128,71 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --paper:      #0B141D;
-        --paper-sunk: #070E15;
-        --card:       #111E29;
+        --paper:      #222B38;
+        --paper-sunk: #1E2632;
+        --fill:       linear-gradient(145deg, #273140, #1E2632);
 
-        --ink:        #E7EEF4;
-        --ink-2:      #9DB0BE;
-        --ink-3:      #8396A5;
+        --ink:        #E6EDF7;
+        --ink-2:      #A3B1C6;
+        --ink-3:      #A3B1C6;
 
-        --rule:       #21333F;
-        --rule-soft:  #182734;
-        --rule-strong: #5A6E7E;
+        --rule:       #43526A;
+        --rule-soft:  #344154;
+        --rule-strong: #7888A2;
 
         --gold:       #EFB84A;
         --gold-ink:   #F0CA8A;
-        --gold-soft:  #443413;
 
         --teal:       #4FC6BD;
-        --teal-soft:  #0F2F2D;
 
-        --coral:      #E56F62;
-        --coral-soft: #391D19;
+        --coral:      #F08A7E;
 
         --green:      #5BC080;
         --amber:      #DDA22E;
 
-        --shadow: 0 1px 2px rgba(0, 0, 0, 0.4),
-                  0 4px 18px rgba(0, 0, 0, 0.3);
-        --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.45);
+        --shade:      rgba(8, 12, 18, 0.62);
+        --shade-in:   rgba(8, 12, 18, 0.66);
+        --light:      rgba(74, 92, 120, 0.34);
+        --lit:        inset 1px 1px 1px rgba(150, 172, 206, 0.16);
+        --shadow-overlay: 0 18px 44px rgba(0, 0, 0, 0.6), var(--lit);
+        --veil:       rgba(6, 10, 16, 0.62);
     }
+}
+
+/* On a phone the large pair would run past the page's side padding. */
+@media (max-width: 767.98px) {
+    :root { --raise: var(--raise-sm); }
+}
+
+/* A shadow's edge is about 1.6:1, too faint for some readers to find a
+   control by. Devices that ask for more contrast get real borders. */
+@media (prefers-contrast: more) {
+    :root {
+        --edge: 2px solid var(--ink-2);
+        --ink-2: var(--ink);
+        --ink-3: var(--ink);
+    }
+}
+
+/* Forced colours drop shadows altogether. */
+@media (forced-colors: active) {
+    :root { --edge: 1px solid CanvasText; }
 }
 
 @media (pointer: coarse) {
     :root { --control-h: 44px; }
+}
+
+/* Shadows and fills both go in forced colours, and with them every sign of what
+   is pressed: the page you are on, an open menu, a day you asked to keep free. */
+@media (forced-colors: active) {
+    .masthead-nav a[aria-current="page"],
+    .masthead-tool[aria-current="page"],
+    [aria-pressed="true"],
+    .btn[aria-expanded="true"] { outline: 3px solid Highlight; outline-offset: -3px; }
+
+    .masthead-nav a[aria-current="page"]::before,
+    .masthead-tool[aria-current="page"]::before { forced-color-adjust: none; background: Highlight; }
 }
 
 /* Reset and base */
@@ -187,7 +246,7 @@ body.explore {
     color: var(--paper);
     padding: var(--space-2) var(--space-4);
     z-index: 100;
-    border-radius: 0 0 var(--r-md) 0;
+    border-radius: 0 0 var(--r-sm) 0;
 }
 
 .skip-link:focus { left: 0; }
@@ -195,24 +254,22 @@ body.explore {
 .explore :focus-visible {
     outline: var(--focus-ring);
     outline-offset: 2px;
-    border-radius: var(--r-sm);
 }
 
 /* Masthead */
 
 .masthead {
-    background: var(--card);
-    border-bottom: 1px solid var(--rule);
+
 }
 
 .masthead-inner {
     max-width: var(--measure);
     margin: 0 auto;
-    padding: var(--space-3) var(--space-6);
     display: flex;
     align-items: center;
     gap: var(--space-6);
     flex-wrap: wrap;
+    padding: var(--space-4) var(--space-6);
 }
 
 .wordmark {
@@ -238,38 +295,72 @@ body.explore {
 
 .masthead-nav {
     display: flex;
-    gap: var(--space-1);
     margin-left: auto;
     flex-wrap: wrap;
+    gap: var(--gap-control);
 }
 
 .masthead-nav a {
     text-decoration: none;
     font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--ink-2);
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--r-md);
+    border-radius: var(--r-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-h);
+    font-weight: 600;
+    color: var(--ink);
+    padding: var(--space-1) var(--space-4);
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise-sm);
+    transition: box-shadow 150ms ease-out;
 }
 
-.masthead-nav a:hover { background: var(--paper-sunk); color: var(--ink); }
+.masthead-nav a:hover { box-shadow: var(--raise-hover); }
 
-.masthead-nav a[aria-current="page"] {
-    background: var(--ink);
-    color: var(--card);
+/* Where you are: pressed in, in the accent, with a dot, so it does not rest
+   on the shadow or on the colour alone. */
+.masthead-nav a[aria-current="page"],
+.masthead-tool[aria-current="page"] {
+    background: var(--paper);
+    box-shadow: var(--press);
+    color: var(--teal);
+    font-weight: 700;
+}
+
+.masthead-nav a[aria-current="page"]::before,
+.masthead-tool[aria-current="page"]::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
 }
 
 .masthead-tool {
-    font-family: var(--font-data);
-    font-size: var(--text-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-h);
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    font-weight: 700;
     text-decoration: none;
-    color: var(--ink-3);
-    border: 1px solid var(--rule);
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--r-md);
+    white-space: nowrap;
+    color: var(--teal);
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise-sm);
+    padding: var(--space-1) var(--space-4);
+    border-radius: var(--r-sm);
+    transition: box-shadow 150ms ease-out;
 }
 
-.masthead-tool:hover { color: var(--ink); border-color: var(--ink-3); }
+.explore a.masthead-tool { color: var(--teal); }
+
+.masthead-tool:hover { box-shadow: var(--raise-hover); }
 
 /* Provenance rail */
 
@@ -277,8 +368,6 @@ body.explore {
    only the publication date cannot distinguish "UWI has not changed it" from
    "we stopped checking three weeks ago". */
 .rail {
-    background: var(--card);
-    border-bottom: 1px solid var(--rule);
     font-size: var(--text-sm);
 }
 
@@ -320,7 +409,6 @@ body.explore {
 /* The terms the warehouse holds, under the rail, once there is more than one.
    The current term reads as text, the others as links. */
 .term-switch {
-    border-bottom: 1px solid var(--rule);
     font-size: var(--text-sm);
 }
 
@@ -348,11 +436,9 @@ body.explore {
 /* The way to /explore/compare, set apart from the terms at the strip's end. */
 .term-switch a.term-switch-compare { margin-left: auto; }
 
-/* While the term shown is UWI's inspection copy. Amber, as the rail marks a
-   timetable that may be behind: read with care, not alarm. */
+/* While the term shown is UWI's inspection copy. An amber dot, as the rail
+   marks a timetable that may be behind: read with care, not alarm. */
 .term-note {
-    background: color-mix(in srgb, var(--amber) 10%, var(--card));
-    border-bottom: 1px solid var(--rule);
     font-size: var(--text-sm);
 }
 
@@ -365,9 +451,19 @@ body.explore {
 
 .term-note-inner b { color: var(--ink); }
 
+.term-note-inner::before,
+.update-text::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-2);
+    border-radius: 50%;
+    background: var(--amber);
+}
+
 /* The builder's switch sits under its title rather than in a band. */
 .term-switch--page {
-    border-bottom: 0;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2) var(--space-4);
@@ -400,12 +496,12 @@ body.explore {
 
 .rail-explain {
     flex-basis: 100%;
-    border-top: 1px dashed var(--rule);
     margin-top: var(--space-2);
     padding-top: var(--space-2);
     color: var(--ink-2);
     font-size: var(--text-sm);
     max-width: 62ch;
+    border-top: 1px solid var(--rule-soft);
 }
 
 .rail-explain dt {
@@ -439,7 +535,7 @@ body.explore {
 .wk i.on { background: var(--gold); }
 
 .wk--sm i { width: 3px; height: 10px; }
-.wk--lg i { width: 7px; height: 20px; border-radius: var(--r-sm); }
+.wk--lg i { width: 7px; height: 20px; border-radius: var(--r-data); }
 
 /* Hero */
 
@@ -477,18 +573,18 @@ body.explore {
     font-family: var(--font-body);
     font-size: var(--text-md);
     color: var(--ink);
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-md);
     padding: var(--space-3) var(--space-12) var(--space-3) var(--space-4);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-sm);
 }
 
 .search input::placeholder { color: var(--ink-3); }
 
 .search input:focus {
-    outline: none;
-    border-color: var(--gold);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent);
+    outline: var(--focus-ring);
+    outline-offset: 2px;
 }
 
 .search-clear {
@@ -503,10 +599,10 @@ body.explore {
     font-size: var(--text-md);
     line-height: 1;
     padding: var(--space-1) var(--space-2);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
 }
 
-.search-clear:hover { color: var(--ink); background: var(--paper-sunk); }
+.search-clear:hover { color: var(--ink); background: var(--hover); }
 
 .search-hint {
     font-size: var(--text-xs);
@@ -516,14 +612,15 @@ body.explore {
 
 /* Campus heat */
 
-/* A border, no shadow: cards sit in the page, only overlays float (4.3). */
+/* The large raised panel. Nothing raised this far sits inside another. */
 .card {
-    background: var(--card);
-    border: 1px solid var(--rule);
     border-radius: var(--r-lg);
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise);
 }
 
-.heat-card { padding: var(--space-4) var(--space-4) var(--space-4); }
+.heat-card { padding: var(--space-6); }
 
 .heat-head {
     display: flex;
@@ -563,8 +660,13 @@ body.explore {
 .heat-grid {
     display: grid;
     grid-template-columns: 2.4rem repeat(13, minmax(0, 1fr));
-    gap: 2px;
     align-items: center;
+    gap: 3px;
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
+    padding: var(--space-3);
 }
 
 .heat-hour, .heat-day {
@@ -581,9 +683,9 @@ body.explore {
     min-height: 15px;
     border: 0;
     padding: 0;
-    border-radius: var(--r-sm);
-    background: var(--rule-soft);
+    border-radius: var(--r-data);
     cursor: pointer;
+    background: var(--hover);
 }
 
 /* Five steps rather than a continuous ramp: a reader can count bands and
@@ -615,8 +717,8 @@ body.explore {
 .heat-legend span {
     width: 13px;
     height: 9px;
-    border-radius: 1px;
-    background: var(--rule-soft);
+    background: var(--hover);
+    border-radius: 2px;
 }
 
 .heat-legend span[data-level="1"] { background: color-mix(in srgb, var(--gold) 18%, var(--card)); }
@@ -630,17 +732,17 @@ body.explore {
 .figures {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 1px;
-    background: var(--rule);
-    border: 1px solid var(--rule);
     border-radius: var(--r-lg);
-    overflow: hidden;
     margin-bottom: var(--space-8);
+    gap: 0;
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise);
+    margin: var(--space-6) 0 var(--space-8);
 }
 
 .figure {
-    background: var(--card);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-4) var(--space-6);
 }
 
 .figure b {
@@ -663,7 +765,6 @@ body.explore {
     top: 0;
     z-index: 20;
     background: var(--paper);
-    border-bottom: 1px solid var(--rule);
     padding: var(--space-3) 0;
     margin-bottom: var(--space-1);
 }
@@ -671,22 +772,24 @@ body.explore {
 .filters-inner {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
     flex-wrap: wrap;
+    gap: var(--gap-control);
 }
 
 .filters select {
     font-family: var(--font-body);
     font-size: var(--text-sm);
     color: var(--ink);
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-md);
-    padding: var(--space-2) var(--space-2);
+    border-radius: var(--r-sm);
     max-width: 15rem;
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    min-height: var(--control-h);
+    padding: var(--space-2) var(--space-3);
 }
 
-.filters select:focus { outline: none; border-color: var(--gold); }
+.filters select:focus { outline: var(--focus-ring); outline-offset: 2px; }
 
 .result-count {
     font-family: var(--font-data);
@@ -699,15 +802,23 @@ body.explore {
 .btn-reset {
     font-family: var(--font-body);
     font-size: var(--text-sm);
-    color: var(--ink-2);
-    background: none;
-    border: 1px solid var(--rule);
-    border-radius: var(--r-md);
-    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-sm);
     cursor: pointer;
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise-sm);
+    font-weight: 600;
+    color: var(--ink);
+    min-height: var(--control-h);
+    padding: var(--space-2) var(--space-4);
+    transition: box-shadow 150ms ease-out;
 }
 
-.btn-reset:hover { border-color: var(--ink-3); color: var(--ink); }
+.btn-reset:hover,
+.free-go:hover { box-shadow: var(--raise-hover); }
+
+.btn-reset:active,
+.free-go:active { background: var(--paper); box-shadow: var(--press); }
 
 /* Week picker: the filter uses the same twelve segments as the meter, so
    choosing a week and reading a week are visibly the same operation. */
@@ -725,29 +836,37 @@ body.explore {
     color: var(--ink-3);
 }
 
-.week-pick div { display: flex; gap: 2px; }
+/* One tray of flat numbers: 13 raised buttons 14px apart would not fit. */
+.week-pick div {
+    display: flex;
+    gap: 2px;
+    padding: 5px;
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: 11px;
+}
 
 .week-pick button {
-    width: 20px;
-    height: 24px;
     font-family: var(--font-data);
     font-size: var(--text-dense);
     color: var(--ink-3);
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
     cursor: pointer;
     padding: 0;
+    width: 24px;
+    height: 26px;
+    background: none;
+    border: 0;
 }
 
-.week-pick button:hover { border-color: var(--gold); color: var(--ink); }
+.week-pick button:hover { background: var(--hover); color: var(--ink); }
 
 /* Dark text in both themes: the brighter gold no longer carries white. */
 .week-pick button[aria-pressed="true"] {
     background: var(--gold);
-    border-color: var(--gold);
     color: #14202b;
-    font-weight: 500;
+    font-weight: 700;
 }
 
 /* The signature needs one sentence of explanation, once, above the list. */
@@ -767,10 +886,11 @@ body.explore {
     list-style: none;
     margin: 0 0 var(--space-12);
     padding: 0;
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
     overflow: hidden;
-    background: var(--card);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
 }
 
 .rows li + li { border-top: 1px solid var(--rule-soft); }
@@ -780,11 +900,11 @@ body.explore {
     grid-template-columns: 8.5rem minmax(0, 1fr) auto;
     gap: var(--space-1) var(--space-4);
     align-items: center;
-    padding: var(--space-3) var(--space-4);
     text-decoration: none;
+    padding: var(--space-3) var(--space-6);
 }
 
-.row:hover { background: var(--paper-sunk); }
+.row:hover { background: var(--hover); }
 
 .row-code {
     font-family: var(--font-data);
@@ -844,7 +964,7 @@ body.explore {
     font-family: var(--font-data);
     font-size: var(--text-xs);
     padding: 0.1rem var(--space-2);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
     background: var(--paper-sunk);
     color: var(--ink-2);
     white-space: nowrap;
@@ -858,8 +978,8 @@ body.explore {
 
 .detail-head {
     padding: var(--space-8) 0 var(--space-6);
-    border-bottom: 1px solid var(--rule);
     margin-bottom: var(--space-8);
+    border-bottom: 1px solid var(--rule-soft);
 }
 
 .crumb {
@@ -918,7 +1038,7 @@ body.explore {
 
 .section > h2 {
     font-size: var(--text-md);
-    margin-bottom: var(--space-1);
+    margin-bottom: var(--space-3);
 }
 
 .section > p.section-note {
@@ -936,10 +1056,11 @@ body.explore {
     --hour-h: 46px;
     display: flex;
     min-width: 640px;
-    background: var(--card);
-    border: 1px solid var(--rule);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
     border-radius: var(--r-md);
-    padding: 0 0 var(--space-2);
+    padding: 0 var(--space-3) var(--space-3);
 }
 
 .tt-gutter { width: 3.6rem; flex: none; }
@@ -983,15 +1104,15 @@ body.explore {
 .tt-block {
     position: absolute;
     display: block;
-    background: var(--gold-soft);
-    border: 1px solid color-mix(in srgb, var(--gold) 34%, var(--gold-soft));
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
     padding: var(--space-1) var(--space-2);
     font-size: var(--text-dense);
     line-height: 1.25;
     text-decoration: none;
     color: var(--ink);
     overflow: hidden;
+    background: color-mix(in srgb, var(--gold) 18%, var(--paper));
+    border: 1px solid color-mix(in srgb, var(--gold) 58%, transparent);
 }
 
 .tt-block:hover {
@@ -1020,9 +1141,11 @@ body.explore {
 
 .table-wrap {
     overflow-x: auto;
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
-    background: var(--card);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
+    padding: var(--space-2);
 }
 
 table.sessions {
@@ -1052,7 +1175,7 @@ table.sessions td {
 }
 
 table.sessions tbody tr:last-child td { border-bottom: 0; }
-table.sessions tbody tr:hover td { background: var(--paper-sunk); }
+table.sessions tbody tr:hover td { background: var(--hover); }
 
 /* On a phone each class becomes a small card: day and time as its heading,
    then one labelled line per column. The 720px table scrolled sideways in
@@ -1160,10 +1283,8 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     width: 17rem;
     max-width: 62vw;
     padding: var(--space-2) var(--space-3);
-    background: var(--card);
     color: var(--ink-2);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-md);
+    border-radius: var(--r-sm);
     box-shadow: var(--shadow-overlay);
     font-family: var(--font-body);
     font-size: var(--text-xs);
@@ -1175,6 +1296,8 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.12s ease;
+    border: var(--edge);
+    background: var(--fill);
 }
 
 .th-help:hover .th-tip,
@@ -1220,11 +1343,11 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 /* Footer */
 
 .foot {
-    border-top: 1px solid var(--rule);
     margin-top: var(--space-12);
     padding: var(--space-6) 0 var(--space-12);
     font-size: var(--text-sm);
     color: var(--ink-3);
+    border-top: 1px solid var(--rule-soft);
 }
 
 .foot a { color: var(--ink-2); }
@@ -1245,41 +1368,47 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     font-family: var(--font-data);
     font-size: var(--text-sm);
     color: var(--ink);
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-md);
-    padding: var(--space-1) var(--space-2);
+    border-radius: var(--r-sm);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    min-height: var(--control-h);
+    padding: var(--space-1) var(--space-3);
 }
-.free-form input[type="time"]:focus { outline: none; border-color: var(--gold); }
+.free-form input[type="time"]:focus { outline: var(--focus-ring); outline-offset: 2px; }
 .free-go {
     font-family: var(--font-body);
     font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--gold-ink);
-    background: var(--gold-soft);
-    border: 1px solid var(--gold);
-    border-radius: var(--r-md);
-    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-sm);
     cursor: pointer;
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise-sm);
+    font-weight: 700;
+    color: var(--teal);
+    min-height: var(--control-h);
+    padding: var(--space-2) var(--space-4);
+    transition: box-shadow 150ms ease-out;
 }
 .free-refused { font-size: var(--text-sm); color: var(--ink-2); margin: var(--space-3) 0 0; }
 .free-caveats {
     margin: var(--space-4) 0 var(--space-6);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--rule-soft);
-    background: var(--paper-sunk);
-    border-radius: var(--r-md);
     font-size: var(--text-sm);
     color: var(--ink-2);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
+    padding: var(--space-4) var(--space-6);
 }
 .free-caveats p { margin: 0; }
 .free-caveats b { color: var(--ink); }
 .free-building {
     font-size: var(--text-md);
-    margin: 0 0 var(--space-2);
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
+    margin: 0 0 var(--space-4);
 }
 .free-n { font-family: var(--font-data); font-size: var(--text-sm); color: var(--ink-3); font-weight: 500; }
 .free-group .rows { margin-bottom: var(--space-8); }
@@ -1290,20 +1419,21 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .notice {
     margin: var(--space-12) 0;
     padding: var(--space-6);
-    border: 1px solid var(--coral);
-    background: var(--coral-soft);
     border-radius: var(--r-lg);
     color: var(--ink);
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise);
 }
 
-.notice h1 { font-size: var(--text-lg); margin-bottom: var(--space-2); }
+.notice h1 { font-size: var(--text-lg); margin-bottom: var(--space-2); color: var(--coral); }
 .notice p { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
 .notice code {
     font-family: var(--font-data);
     font-size: var(--text-sm);
-    background: var(--card);
     padding: 0.1rem var(--space-1);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
+    background: var(--paper-sunk);
 }
 
 /* Responsive */
@@ -1316,30 +1446,72 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     }
     .row { grid-template-columns: 7rem minmax(0, 1fr); }
     .row-right { grid-column: 1 / -1; text-align: left; }
+    /* No code column here, so the room's name was squeezed into 7rem. */
+    .free-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .free-row .row-right { grid-column: auto; }
 }
 
 /* Phones and small tablets, the calendar's own breakpoint. With 14px nav
    text the masthead and rail each wrapped to three rows between 620 and
    768px; these keep them compact up to the width the desktop layout fits. */
+@media (max-width: 1119.98px) {
+    /* The name and the way to the builder on one row, then the sections as
+       one tray: raised buttons 14px apart took three rows, on a tablet held
+       upright as well as on a phone. */
+    .masthead-inner { gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+    .wordmark { flex: 1 1 auto; }
+    .masthead-tool { padding: var(--space-1) var(--space-3); }
+    .masthead-nav {
+        order: 3;
+        flex: 1 1 100%;
+        margin-left: 0;
+        gap: 2px;
+        padding: 5px;
+        background: var(--paper);
+        border: var(--edge);
+        box-shadow: var(--press);
+        border-radius: var(--r-sm);
+    }
+    .masthead-nav a {
+        flex: 1 0 auto;
+        justify-content: center;
+        min-height: 36px;
+        padding: var(--space-1) var(--space-2);
+        background: none;
+        box-shadow: none;
+        border: 0;
+        border-radius: 10px;
+    }
+    .masthead-nav a:hover { box-shadow: none; background: var(--hover); }
+    .masthead-nav a[aria-current="page"] {
+        background: var(--fill);
+        box-shadow: 2px 2px 5px var(--shade), var(--lit);
+    }
+}
+
 @media (max-width: 767.98px) {
-    /* Keep the masthead to two rows: identity, then the controls. */
-    .masthead-inner { gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); }
-    .wordmark { flex-basis: 100%; }
-    .masthead-nav { margin-left: 0; gap: var(--space-1); }
-    .masthead-nav a { padding: var(--space-1) var(--space-2); }
-    .masthead-tool { margin-left: auto; }
+    .wordmark .campus { display: none; }
+    .masthead-nav a { flex-basis: 30%; }
 
     /* One line: the status and the publication date. The other two dates
        and their explanation pushed the week bar off a phone's first screen
        (REDESIGN-SPEC.md 5.4). */
+    .update-bar { padding: var(--space-2) var(--space-4); }
     .rail-inner { flex-wrap: nowrap; padding: var(--space-2) var(--space-4); }
     .rail-facts > :not(:first-child), .rail details { display: none; }
+}
+
+/* At 320px the publication date had a 60px column and ran to five lines. */
+@media (max-width: 400px) {
+    .rail-inner { flex-wrap: wrap; }
 }
 
 @media (max-width: 620px) {
     /* Twelve week buttons and their label are about 300px; at 320 the label
        goes above them rather than pushing the page sideways. */
-    .week-pick { flex-wrap: wrap; }
+    .week-pick { flex: 1 1 100%; flex-wrap: wrap; }
+    .week-pick div { flex: 1 1 100%; }
+    .week-pick button { flex: 1 1 0; width: auto; min-width: 0; height: 32px; }
     .heat-grid { grid-template-columns: 2rem repeat(13, minmax(0, 1fr)); }
     .heat-hour:nth-child(even) { visibility: hidden; }
     .row { grid-template-columns: minmax(0, 1fr); padding: var(--space-3) var(--space-4); }
@@ -1367,18 +1539,31 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
  * else is neutral, so colour means something when it appears.
  */
 
-.chg-cards { display: flex; flex-direction: column; gap: var(--space-2); }
-
-.chg {
-    padding: var(--space-3) var(--space-4);
-    /* Tighter than the default card. These are dense list rows rather than
-       panels, and a small radius reads as precise where a large one reads as
-       soft. */
-    border-radius: var(--r-sm);
+.chg-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
+    padding: var(--space-1) var(--space-4);
 }
 
+/* Flat entries in one tray. At 94 to a page, a shadow pair each was slow to
+   paint and harder to read down than a list. */
+.chg-cards > .card {
+    padding: var(--space-3) 0;
+    background: none;
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+}
+
+.chg-cards > .card + .card { border-top: 1px solid var(--rule-soft); }
+
 .chg--class_moved,
-.chg--weeks_changed          { --chg-hue: var(--gold); }
+.chg--weeks_changed          { --chg-hue: var(--gold); --chg-ink: var(--gold-ink); }
 .chg--class_venue_confirmed  { --chg-hue: var(--teal); }
 .chg--class_added,
 .chg--course_added           { --chg-hue: var(--green); }
@@ -1467,7 +1652,7 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .chg-slot--was { color: var(--ink-3); }
 .chg-slot--was .chg-when { color: var(--ink-3); }
 .chg-slot--now { color: var(--ink); font-weight: 500; }
-.chg-slot--now .chg-when { color: var(--chg-hue, var(--ink-2)); }
+.chg-slot--now .chg-when { color: var(--chg-ink, var(--chg-hue, var(--ink-2))); }
 
 .chg-room { white-space: normal; }
 .chg-slot--was .chg-room { color: var(--ink-3); }
@@ -1502,31 +1687,33 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 /* The update notice under the provenance rail
  *
  * Sits between the rail and the page: the rail says when the timetable was
- * published, this says that the publication moved something. Gold, matching
- * the colour a moved class carries on /explore/changes, so the notice and
- * what it leads to read as one thing.
+ * published, this says that the publication moved something. A raised strip
+ * with an amber dot.
  */
 
 .update-bar {
-    background: var(--gold-soft);
-    border-bottom: 1px solid var(--rule);
+    padding: var(--space-3) var(--space-6);
 }
 
 .update-inner {
-    max-width: var(--measure);
     margin: 0 auto;
     padding: var(--space-2) var(--space-6);
     display: flex;
-    align-items: baseline;
     gap: var(--space-2) var(--space-4);
     flex-wrap: wrap;
+    max-width: calc(var(--measure) - 2 * var(--space-6));
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise-sm);
+    border-radius: var(--r-md);
+    align-items: center;
 }
 
 .update-text {
     margin: 0;
     font-size: var(--text-sm);
-    color: var(--gold-ink);
     flex: 1 1 20rem;
+    color: var(--ink);
 }
 
 .update-text b { font-weight: 600; }
@@ -1534,33 +1721,34 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .update-counts {
     font-family: var(--font-data);
     font-size: var(--text-xs);
-    opacity: 0.85;
+    color: var(--ink-2);
 }
 
 .update-cta {
     font-size: var(--text-sm);
     font-weight: 600;
-    color: var(--gold-ink);
     text-decoration: underline;
     text-underline-offset: 2px;
     white-space: nowrap;
+    color: var(--teal);
 }
 
 .update-dismiss {
     font: inherit;
     font-size: var(--text-xs);
     background: none;
-    border: 1px solid currentColor;
-    border-radius: var(--r-sm);
-    color: var(--gold-ink);
+    border-radius: var(--r-data);
     padding: var(--space-1) var(--space-2);
     cursor: pointer;
     white-space: nowrap;
+    color: var(--ink);
+    border: 0;
+    min-height: 28px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
-/* Full strength: at 70% opacity the label was 3.4:1 on the gold ground,
-   under WCAG's 4.5:1. Hover tints the ground instead. */
-.update-dismiss:hover { background: color-mix(in srgb, var(--gold) 18%, transparent); }
+.update-dismiss:hover { background: var(--hover); }
 
 /* Comparing terms (COMPARE-SPEC.md section 5). Server-rendered bars and
    grids, coloured from the tokens so light and dark both read. */
@@ -1585,13 +1773,14 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .compare-point { margin-top: var(--space-2); }
 
 .term-note-inline {
-    background: color-mix(in srgb, var(--amber) 10%, var(--card));
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
     padding: var(--space-3) var(--space-4);
     color: var(--ink-2);
     font-size: var(--text-sm);
     margin: 0 0 var(--space-6);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
 }
 
 .term-note-inline b { color: var(--ink); }
@@ -1599,8 +1788,8 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .compare-figures {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-3);
     margin-bottom: var(--space-6);
+    gap: var(--space-6);
 }
 
 .compare-figures--three {
@@ -1612,11 +1801,12 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
     padding: var(--space-3) var(--space-4);
     min-width: 0;
+    background: var(--fill);
+    border: var(--edge);
+    box-shadow: var(--raise-sm);
+    border-radius: var(--r-md);
 }
 
 .compare-figure b {
@@ -1636,8 +1826,8 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .compare-line { color: var(--ink-2); }
 
 .compare-card {
-    padding: var(--space-4);
-    margin-bottom: var(--space-6);
+    padding: var(--space-6);
+    margin-bottom: var(--space-8);
 }
 
 .compare-card h2,
@@ -1674,10 +1864,12 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     justify-content: center;
 }
 
-.week-bar {
+/* Scoped: the builder's week navigation is also .week-bar, and unscoped this
+   squeezed it to 0.9rem, stacking the arrows above and below the week. */
+.week-bar-stack .week-bar {
     width: 40%;
     max-width: 0.9rem;
-    border-radius: var(--r-sm) var(--r-sm) 0 0;
+    border-radius: var(--r-data) var(--r-data) 0 0;
 }
 
 .week-bar--a, .key--a { background: color-mix(in srgb, var(--ink-3) 55%, var(--card)); }
@@ -1704,7 +1896,7 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
     display: inline-block;
     width: 0.75rem;
     height: 0.75rem;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
 }
 
 .key--more { background: var(--teal); }
@@ -1713,8 +1905,8 @@ table.sessions tbody tr:hover td { background: var(--paper-sunk); }
 .compare-heat {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
     margin-bottom: var(--space-6);
+    gap: var(--space-8);
 }
 
 .compare-diff { grid-column: 1 / -1; }
@@ -1773,17 +1965,19 @@ table.compare-table td { font-family: var(--font-data); white-space: nowrap; }
 
 .clash-form { margin: 0 0 var(--space-6); max-width: 40rem; }
 .clash-form label { display: block; font-size: var(--text-sm); color: var(--ink-2); margin-bottom: var(--space-1); }
-.clash-form-row { display: flex; gap: var(--space-2); }
+.clash-form-row { display: flex; gap: var(--gap-control); }
 .clash-form input {
     flex: 1;
     min-width: 0;
     font-family: var(--font-body);
     font-size: var(--text-md);
     color: var(--ink);
-    background: var(--card);
-    border: 1px solid var(--rule-strong);
-    border-radius: var(--r-md);
+    border-radius: var(--r-sm);
     padding: var(--space-2) var(--space-3);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    min-height: var(--control-h);
 }
 .clash-form input::placeholder { color: var(--ink-3); }
 
@@ -1799,12 +1993,13 @@ table.compare-table td { font-family: var(--font-data); white-space: nowrap; }
 .clash-count { color: var(--coral); }
 
 .clash-missing {
-    background: color-mix(in srgb, var(--amber) 10%, var(--card));
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
     padding: var(--space-3) var(--space-4);
     font-size: var(--text-sm);
     color: var(--ink-2);
+    background: var(--paper);
+    border: var(--edge);
+    box-shadow: var(--press);
+    border-radius: var(--r-md);
 }
 
 .clash-key {
@@ -1823,7 +2018,7 @@ table.compare-table td { font-family: var(--font-data); white-space: nowrap; }
     place-items: center;
     width: 1.25rem;
     height: 1.25rem;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-data);
     border: 1px solid var(--rule);
     font-family: var(--font-data);
     font-size: var(--text-xs);
@@ -1875,7 +2070,11 @@ table.clash-grid tbody th {
 .clash-cell[data-verdict="avoidable"] { background: var(--clash-avoidable); }
 .clash-cell[data-verdict="unavoidable"] { background: var(--clash-unavoidable); }
 
-.clash-detail { padding: var(--space-4); margin-bottom: var(--space-4); scroll-margin-top: var(--space-6); }
+.clash-detail {
+    scroll-margin-top: var(--space-6);
+    padding: var(--space-6);
+    margin-bottom: var(--space-8);
+}
 .clash-detail:target { outline: var(--focus-ring); }
 .clash-detail h2 { font-size: var(--text-md); margin: 0 0 var(--space-3); display: flex; gap: var(--space-2); align-items: center; }
 table.sessions.clash-pairs { min-width: 0; margin-bottom: var(--space-3); }
@@ -1885,7 +2084,12 @@ table.sessions.clash-pairs { min-width: 0; margin-bottom: var(--space-3); }
 
 /* Rooms booked twice (CLASH-SPEC.md section 5.2): one disclosure per room,
    the most double-booked open first. */
-.clash-room { padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); }
+.clash-room {
+    padding: var(--space-3) var(--space-6);
+    margin-bottom: var(--space-6);
+    box-shadow: var(--raise-sm);
+    border-radius: var(--r-md);
+}
 .clash-room summary {
     display: flex;
     flex-wrap: wrap;
@@ -1919,7 +2123,7 @@ table.sessions.clash-pairs { min-width: 0; margin-bottom: var(--space-3); }
     font-size: var(--text-sm);
 }
 .history-when { color: var(--ink-2); }
-.history-bar { height: 0.6rem; border-radius: var(--r-sm); width: calc(var(--share, 0) * 100%); min-width: 1px; }
+.history-bar { height: 0.6rem; border-radius: var(--r-data); width: calc(var(--share, 0) * 100%); min-width: 1px; }
 .history-bar--new { background: var(--coral); }
 .history-bar--gone { background: var(--teal); }
 .history-count { font-family: var(--font-data); font-size: var(--text-xs); color: var(--ink-3); }

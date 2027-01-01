@@ -53,7 +53,7 @@
             --bg-deep: var(--paper);
             --bg-surface: var(--card);
             --bg-elevated: var(--paper-sunk);
-            --bg-interactive: color-mix(in srgb, var(--ink) 7%, var(--card));
+            --bg-interactive: var(--hover);
 
             --border-subtle: var(--rule-soft);
             --border-medium: var(--rule);
@@ -121,14 +121,14 @@
 
         /* explore.css inherits link colour under body.explore, which these
            pages do not carry, so Bootstrap's blue would win here. */
-        .wordmark, .masthead-tool { color: var(--ink); }
-        .masthead-tool { color: var(--ink-3); }
+        .wordmark, .masthead-nav a { color: var(--ink); }
+        .masthead-nav a[aria-current="page"] { color: var(--teal); }
 
         .version-badge {
             font-family: var(--font-data);
             font-size: var(--text-xs);
             padding: 2px var(--space-2);
-            border-radius: var(--r-sm);
+            border-radius: var(--r-data);
             background: var(--gold-soft);
             color: var(--gold-ink);
             font-weight: 500;
@@ -154,24 +154,21 @@
             box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent);
         }
 
-        .masthead-tool { cursor: pointer; background: none; }
-
         /* Cards and panels */
 
         .surface-card {
-            background: var(--card);
-            border: 1px solid var(--rule);
             border-radius: var(--r-lg);
+            background: var(--fill);
+            border: var(--edge);
+            box-shadow: var(--raise);
         }
 
         /*
-          Buttons: four variants (REDESIGN-SPEC.md 5.1), restyled on the
-          existing class names because the calendar's scripts emit them.
-          The page used to give each action its own colour (teal, gold,
-          coral, grey), nine buttons in five treatments competing with the
-          grid's lecture, lab and tutorial colours. Now colour means
-          something: gold is the one primary action, coral is destructive,
-          everything else is neutral.
+          Buttons, restyled on the existing class names because the calendar's
+          scripts emit them. All share the one matte fill and a small raised
+          shadow (NEUMORPHISM-SPEC.md section 4); the label's colour says
+          which kind: teal and bolder is the one primary action, coral is
+          destructive, ink is everything else.
 
             primary    .btn-accent
             secondary  .btn-outline-info, -secondary, -warning
@@ -185,16 +182,26 @@
             --bs-btn-line-height: 1.25;
             --bs-btn-padding-y: var(--space-2);
             --bs-btn-padding-x: var(--space-4);
-            --bs-btn-border-radius: var(--r-md);
-            --bs-btn-disabled-opacity: 0.5;
+            --bs-btn-border-radius: var(--r-sm);
             --bs-btn-focus-box-shadow: none;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: var(--space-2);
             min-height: var(--control-h);
-            transition: background-color 150ms ease-out, border-color 150ms ease-out,
-                        color 150ms ease-out;
+            --bs-btn-color: var(--ink);
+            --bs-btn-bg: var(--paper);
+            --bs-btn-hover-color: var(--ink);
+            --bs-btn-hover-bg: var(--paper);
+            --bs-btn-active-color: var(--ink);
+            --bs-btn-active-bg: var(--paper);
+            --bs-btn-disabled-color: var(--ink-3);
+            --bs-btn-disabled-bg: var(--paper);
+            --bs-btn-disabled-opacity: 1;
+            background-image: var(--fill);
+            border: var(--edge);
+            box-shadow: var(--raise-sm);
+            transition: box-shadow 150ms ease-out, color 150ms ease-out;
         }
 
         /* Same height as .btn: small buttons sat at 31px, under a finger's
@@ -203,64 +210,47 @@
             --bs-btn-padding-y: var(--space-1);
             --bs-btn-padding-x: var(--space-3);
             --bs-btn-font-size: var(--text-sm);
-            --bs-btn-border-radius: var(--r-md);
+            --bs-btn-border-radius: var(--r-sm);
         }
 
         .btn:focus-visible {
             outline: var(--focus-ring);
             outline-offset: 2px;
+            box-shadow: var(--raise-sm);
         }
 
-        .btn:disabled, .btn.disabled { cursor: not-allowed; pointer-events: auto; }
+        .btn:hover { box-shadow: var(--raise-hover); }
 
-        /* Dark label in both themes: the gold is bright enough that white
-           text on it would not read (5.5:1 light, 9.1:1 dark with this ink). */
+        /* Pressed while held, and for as long as what it opens is open. */
+        .btn:active,
+        .btn:active:focus-visible,
+        .btn[aria-pressed="true"],
+        .btn[aria-expanded="true"] {
+            background-image: none;
+            box-shadow: var(--press);
+        }
+
+        .btn[aria-pressed="true"],
+        .btn[aria-expanded="true"] { --bs-btn-color: var(--teal); --bs-btn-hover-color: var(--teal); }
+
+        /* Nothing to press: level with the page, its edge just lit. */
+        .btn:disabled, .btn.disabled {
+            cursor: not-allowed;
+            pointer-events: auto;
+            box-shadow: var(--lit);
+        }
+
         .btn-accent {
-            --bs-btn-bg: var(--gold);
-            --bs-btn-border-color: var(--gold);
-            --bs-btn-color: #14202b;
-            --bs-btn-hover-bg: color-mix(in srgb, var(--gold) 88%, #14202b);
-            --bs-btn-hover-border-color: color-mix(in srgb, var(--gold) 88%, #14202b);
-            --bs-btn-hover-color: #14202b;
-            --bs-btn-active-bg: color-mix(in srgb, var(--gold) 80%, #14202b);
-            --bs-btn-active-border-color: color-mix(in srgb, var(--gold) 80%, #14202b);
-            --bs-btn-active-color: #14202b;
-            --bs-btn-disabled-bg: var(--rule);
-            --bs-btn-disabled-border-color: var(--rule);
-            --bs-btn-disabled-color: var(--ink-3);
-            --bs-btn-disabled-opacity: 1;
-        }
-
-        .btn-outline-info,
-        .btn-outline-secondary,
-        .btn-outline-warning {
-            --bs-btn-color: var(--ink);
-            --bs-btn-bg: transparent;
-            --bs-btn-border-color: var(--rule-strong);
-            --bs-btn-hover-color: var(--ink);
-            --bs-btn-hover-bg: var(--paper-sunk);
-            --bs-btn-hover-border-color: var(--ink-3);
-            --bs-btn-active-color: var(--ink);
-            --bs-btn-active-bg: var(--paper-sunk);
-            --bs-btn-active-border-color: var(--ink-2);
-            --bs-btn-disabled-color: var(--ink-3);
-            --bs-btn-disabled-bg: transparent;
-            --bs-btn-disabled-border-color: var(--rule);
+            --bs-btn-font-weight: 700;
+            --bs-btn-color: var(--teal);
+            --bs-btn-hover-color: var(--teal);
+            --bs-btn-active-color: var(--teal);
         }
 
         .btn-outline-danger {
             --bs-btn-color: var(--coral);
-            --bs-btn-bg: transparent;
-            --bs-btn-border-color: var(--rule-strong);
             --bs-btn-hover-color: var(--coral);
-            --bs-btn-hover-bg: var(--coral-soft);
-            --bs-btn-hover-border-color: var(--coral);
             --bs-btn-active-color: var(--coral);
-            --bs-btn-active-bg: var(--coral-soft);
-            --bs-btn-active-border-color: var(--coral);
-            --bs-btn-disabled-color: var(--ink-3);
-            --bs-btn-disabled-bg: transparent;
-            --bs-btn-disabled-border-color: var(--rule);
         }
 
         .btn-link {
@@ -272,26 +262,38 @@
             text-decoration: none;
         }
 
-        .btn-link:hover { text-decoration: underline; }
+        /* Quiet: text, not a raised part. */
+        .btn-link,
+        .btn-link:hover,
+        .btn-link:active,
+        .btn-link:focus-visible,
+        .btn-link[aria-expanded="true"] {
+            background: none;
+            box-shadow: none;
+        }
+
+        .btn-link:hover, .btn-link[aria-expanded="true"] { text-decoration: underline; }
 
         /* Forms */
 
         .form-control, .form-select {
-            background: var(--paper);
-            border: 1px solid var(--rule);
             color: var(--ink);
-            border-radius: var(--r-md);
+            border-radius: var(--r-sm);
             padding: var(--space-2) var(--space-4);
             font-size: var(--text-sm);
+            background: var(--paper);
+            border: var(--edge);
+            box-shadow: var(--press);
         }
 
         .form-control::placeholder { color: var(--ink-3); }
 
         .form-control:focus, .form-select:focus {
             background: var(--paper);
-            border-color: var(--gold);
             color: var(--ink);
-            box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent);
+            box-shadow: var(--press);
+            outline: var(--focus-ring);
+            outline-offset: 2px;
         }
 
         .form-label {
@@ -310,28 +312,28 @@
 
         .form-check-input {
             background-color: var(--paper);
-            border-color: var(--rule);
+            border-color: var(--rule-strong);
         }
 
         .form-check-input:checked {
-            background-color: var(--gold);
-            border-color: var(--gold);
+            background-color: var(--teal);
+            border-color: var(--teal);
         }
 
         .upload-zone {
-            border: 1px dashed var(--rule);
-            border-radius: var(--r-lg);
             padding: var(--space-12) var(--space-6);
             text-align: center;
             cursor: pointer;
-            transition: border-color 0.2s ease, background 0.2s ease;
-            background: var(--paper);
             position: relative;
+            background: var(--paper);
+            border: var(--edge);
+            box-shadow: var(--press);
+            border-radius: var(--r-md);
+            transition: box-shadow 150ms ease-out;
         }
 
         .upload-zone:hover, .upload-zone.dragover {
-            border-color: var(--gold);
-            background: var(--gold-soft);
+            box-shadow: var(--press), inset 0 0 0 2px var(--teal);
         }
 
         .upload-zone i {
@@ -341,7 +343,7 @@
             transition: color 0.2s ease;
         }
 
-        .upload-zone:hover i { color: var(--gold-ink); }
+        .upload-zone:hover i { color: var(--teal); }
 
         /* Label trigger to activate file input - covers entire upload zone */
         .upload-label-trigger {
@@ -354,26 +356,27 @@
         /* Tables. The pages say table-dark, which now only means "the site's
            table": Bootstrap's variables are re-pointed at the tokens. */
         .table-responsive {
-            border-radius: var(--r-lg);
             overflow: hidden;
-            border: 1px solid var(--rule);
-            background: var(--card);
+            background: var(--paper);
+            border: var(--edge);
+            box-shadow: var(--press);
+            border-radius: var(--r-md);
+            padding: var(--space-2);
         }
 
         .table-dark {
-            --bs-table-bg: var(--card);
             --bs-table-color: var(--ink);
             --bs-table-border-color: var(--rule-soft);
-            --bs-table-striped-bg: var(--card);
             --bs-table-striped-color: var(--ink);
-            --bs-table-hover-bg: var(--paper-sunk);
             --bs-table-hover-color: var(--ink);
             margin-bottom: 0;
             font-size: var(--text-sm);
+            --bs-table-bg: transparent;
+            --bs-table-striped-bg: transparent;
+            --bs-table-hover-bg: var(--hover);
         }
 
         .table thead th {
-            background: var(--card);
             font-family: var(--font-data);
             font-size: var(--text-xs);
             text-transform: uppercase;
@@ -382,6 +385,7 @@
             font-weight: 400;
             border-bottom: 1px solid var(--rule);
             padding: var(--space-3) var(--space-2);
+            background: none;
         }
 
         .table tbody td {
@@ -391,7 +395,7 @@
             color: var(--ink-2);
         }
 
-        .table tbody tr:hover td { background: var(--paper-sunk); }
+        .table tbody tr:hover td { background: var(--hover); }
 
         .badge.pill-type {
             background: var(--gold-soft) !important;
@@ -404,33 +408,29 @@
         /* Alerts */
 
         .result-alert {
-            border-radius: var(--r-md);
-            border: 1px solid;
+            border-radius: var(--r-sm);
             font-size: var(--text-sm);
             padding: var(--space-3) var(--space-4);
+            border: var(--edge);
         }
 
         .alert-danger {
             background: var(--coral-soft);
-            border-color: var(--coral);
             color: var(--ink);
         }
 
         .alert-success {
             background: color-mix(in srgb, var(--green) 14%, var(--card));
-            border-color: var(--green);
             color: var(--ink);
         }
 
         .alert-warning {
             background: var(--gold-soft);
-            border-color: var(--gold);
             color: var(--ink);
         }
 
         .alert-info {
             background: var(--teal-soft);
-            border-color: var(--teal);
             color: var(--ink);
         }
 
@@ -448,20 +448,21 @@
         .loading-overlay.active { display: flex; }
 
         .spinner-border {
-            color: var(--gold);
             width: 2.5rem;
             height: 2.5rem;
             border-width: 3px;
+            color: var(--teal);
         }
 
         /* Stat cards, the tool pages' version of the explorer's figures */
 
         .stat-card {
-            background: var(--card);
-            border: 1px solid var(--rule);
-            border-radius: var(--r-md);
             padding: var(--space-3) var(--space-4);
             text-align: center;
+            background: var(--fill);
+            border: var(--edge);
+            box-shadow: var(--raise-sm);
+            border-radius: var(--r-sm);
         }
 
         .stat-value {
@@ -474,7 +475,7 @@
         }
 
         .stat-value.cyan { color: var(--teal); }
-        .stat-value.amber { color: var(--gold); }
+        .stat-value.amber { color: var(--gold-ink); }
         .stat-value.green { color: var(--green); }
         .stat-value.red { color: var(--coral); }
 
@@ -546,26 +547,27 @@
         .tools-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: var(--space-4);
             max-width: 900px;
             margin: 0 auto;
             padding: var(--space-4) 0;
+            gap: var(--space-6);
         }
 
         .tool-card {
             display: block;
-            background: var(--card);
-            border: 1px solid var(--rule);
             border-radius: var(--r-lg);
             padding: var(--space-6);
             text-decoration: none;
             color: var(--ink);
-            transition: border-color 150ms ease-out;
+            background: var(--fill);
+            border: var(--edge);
+            box-shadow: var(--raise-sm);
+            transition: box-shadow 150ms ease-out;
         }
 
         .tool-card:hover {
-            border-color: var(--ink-3);
             color: var(--ink);
+            box-shadow: var(--raise-hover);
         }
 
 

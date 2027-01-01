@@ -23,7 +23,7 @@
                 <form id="loginForm" onsubmit="return handleLogin(event)">
                     <div class="mb-3">
                         <label for="apiKey" class="form-label">API Key</label>
-                        <div class="input-group">
+                        <div class="d-flex" style="gap: var(--gap-control);">
                             <input
                                 type="password"
                                 class="form-control"
@@ -31,14 +31,13 @@
                                 placeholder="Enter your admin API key"
                                 required
                                 autocomplete="off"
-                                style="border-top-right-radius: 0; border-bottom-right-radius: 0;"
                             />
                             <button
                                 type="button"
                                 class="btn"
                                 id="toggleKey"
                                 onclick="toggleKeyVisibility()"
-                                style="background: var(--bg-elevated); border: 1px solid var(--border-medium); border-left: none; color: var(--text-tertiary); border-radius: 0 var(--r-lg) var(--r-lg) 0;"
+                                aria-label="Show or hide the key"
                             >
                                 <i class="bi bi-eye"></i>
                             </button>
