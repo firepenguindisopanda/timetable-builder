@@ -170,9 +170,9 @@
         
         let html = '<div style="color: var(--text-secondary); margin-bottom: var(--space-2);">Selected files:</div>';
         selectedFiles.forEach((file, index) => {
-            html += `<div class="d-flex align-items-center justify-content-between p-2 mb-1" style="background: var(--bg-deep); border-radius: var(--r-md);">
+            html += `<div class="d-flex align-items-center justify-content-between p-2 mb-1" style="border-bottom: 1px solid var(--rule-soft);">
                 <span>${escapeHtml(file.name)}</span>
-                <button type="button" class="btn btn-sm" style="color: var(--text-tertiary); padding: 0;" onclick="window.removeFile(${index})">
+                <button type="button" class="btn btn-sm btn-link" aria-label="Remove this file" onclick="window.removeFile(${index})">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>`;

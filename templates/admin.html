@@ -17,7 +17,7 @@
         font-family: var(--font-data);
         font-size: 0.65rem;
         padding: 3px 8px;
-        border-radius: var(--r-md);
+        border-radius: var(--r-data);
         background: var(--accent-cyan-dim);
         color: var(--accent-cyan);
         font-weight: 500;
@@ -49,7 +49,7 @@
     .session-status {
         font-size: 0.72rem;
         padding: 2px 8px;
-        border-radius: var(--r-md);
+        border-radius: var(--r-data);
         font-weight: 500;
     }
 
@@ -65,7 +65,7 @@
 
     .session-status.running {
         background: var(--accent-amber-dim);
-        color: var(--accent-amber);
+        color: var(--accent-amber-ink);
     }
 
     .empty-state {
@@ -83,7 +83,7 @@
         font-family: var(--font-data);
         font-size: 0.65rem;
         padding: 2px 6px;
-        border-radius: var(--r-sm);
+        border-radius: var(--r-data);
         background: var(--bg-deep);
         color: var(--text-secondary);
     }
@@ -91,14 +91,14 @@
     .confidence-bar {
         height: 4px;
         background: var(--bg-deep);
-        border-radius: var(--r-sm);
+        border-radius: var(--r-data);
         overflow: hidden;
         margin-top: 4px;
     }
 
     .confidence-fill {
         height: 100%;
-        border-radius: var(--r-sm);
+        border-radius: var(--r-data);
         transition: width 0.5s ease;
     }
 
@@ -136,7 +136,7 @@
             </div>
             <div class="d-flex align-items-center gap-3">
                 <span class="admin-tag" id="adminKeyStatus">Key loaded</span>
-                <button class="btn btn-sm" onclick="logout()" style="background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); border-radius: var(--r-md); font-size: 0.72rem; padding: 0.35rem 0.75rem;">
+                <button class="btn btn-sm btn-outline-secondary" onclick="logout()">
                     <i class="bi bi-box-arrow-right me-1"></i> Logout
                 </button>
             </div>
@@ -171,7 +171,7 @@
                     <i class="bi bi-clock-history me-2" style="color: var(--accent-cyan);"></i>
                     Calibration Sessions
                 </h2>
-                <button class="btn btn-sm" onclick="refreshSessions()" style="background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); border-radius: var(--r-md); font-size: 0.72rem; padding: 0.35rem 0.75rem;">
+                <button class="btn btn-sm btn-outline-secondary" onclick="refreshSessions()">
                     <i class="bi bi-arrow-clockwise me-1"></i> Refresh
                 </button>
             </div>
@@ -188,7 +188,7 @@
                     <i class="bi bi-gear me-2" style="color: var(--accent-amber);"></i>
                     Course Configs
                 </h2>
-                <button class="btn btn-sm" onclick="refreshConfigs()" style="background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); border-radius: var(--r-md); font-size: 0.72rem; padding: 0.35rem 0.75rem;">
+                <button class="btn btn-sm btn-outline-secondary" onclick="refreshConfigs()">
                     <i class="bi bi-arrow-clockwise me-1"></i> Refresh
                 </button>
             </div>
