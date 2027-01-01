@@ -34,7 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.templating import Jinja2Templates
@@ -60,6 +60,7 @@ from schemas import (
 )
 from timetable_extractor import extract_timetable, observability
 from timetable_extractor import crawlers
+from timetable_extractor import hidden_pages
 from timetable_extractor.rate_limit import SlidingWindow
 
 import explore_router
@@ -369,6 +370,37 @@ async def turn_crawlers_away(request: Request, call_next):
     )
 
 
+#: Plain on purpose: the explorer's own 404 page reads the warehouse for its
+#: header, and this answer exists so that nothing does.
+HIDDEN_PAGE_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Page not available</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"></head>
+<body><h1>This page is not available</h1>
+<p>It has been taken off the site. <a href="/explore">Go to the timetable</a></p>
+</body></html>
+"""
+
+
+@app.middleware("http")
+async def turn_hidden_pages_away(request: Request, call_next):
+    """
+    Answer 404 for a section `HIDDEN_PAGES` names, before its route runs.
+
+    The User-Agent goes in the message itself, as above: it is how a scraper
+    still asking for the page can be told apart from a reader's old bookmark.
+    """
+    section = hidden_pages.hidden_section(request.url.path)
+    if section is None:
+        return await call_next(request)
+    agent = request.headers.get("user-agent", "")[:200]
+    logger.info(
+        "hidden page refused: %s agent=%r", section, agent,
+        extra={"event": "hidden_page_refused", "section": section},
+    )
+    return HTMLResponse(HIDDEN_PAGE_HTML, status_code=404)
+
+
 @app.middleware("http")
 async def request_telemetry(request: Request, call_next):
     """
@@ -446,6 +478,7 @@ templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templat
 # URL asking for it and no browser can pair new HTML with stale JavaScript.
 templates.env.globals["asset_version"] = static_version.asset_version()
 templates.env.globals["dev_tools_enabled"] = DEV_TOOLS_ENABLED
+templates.env.globals["page_hidden"] = hidden_pages.page_hidden
 
 
 def _page_context(request: Request, active: str) -> dict:
@@ -571,6 +604,20 @@ async def admin_verify_key(request: AdminVerifyRequest, settings=Depends(get_adm
     if guarded_key_matches(request.api_key, settings.admin_api_key):
         return {"valid": True, "message": "Key verified"}
     raise HTTPException(status_code=403, detail="Invalid API key")
+
+
+@app.post("/admin/refresh")
+async def admin_refresh(_: str = Depends(require_admin_key)):
+    """
+    Forget the cached pages, so a timetable just loaded shows at once.
+
+    The site asks the warehouse whether it has changed only every six hours,
+    to let the database sleep. Run this after `database.cli load`. Reads
+    nothing itself; it clears the process that answers, which is all of them
+    while the deployment runs one.
+    """
+    explore_router.clear_cache(keep_publications=True)
+    return {"refreshed": True}
 
 
 #: The most PDFs one upload may carry. A student uploads their own one or two;
