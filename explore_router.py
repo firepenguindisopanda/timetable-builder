@@ -33,6 +33,7 @@ from timetable_extractor import subscription as sub
 from timetable_extractor.constants import CAMPUS_TZ
 from timetable_extractor.database import changes as cq
 from timetable_extractor.database import clashes as cl
+from timetable_extractor.hidden_pages import page_hidden
 from timetable_extractor.database import compare as cmp
 from timetable_extractor.database import explore_queries as eq
 from timetable_extractor.database import free_rooms as fr
@@ -77,6 +78,7 @@ templates.env.globals["asset_version"] = static_version.asset_version()
 # Positioning a week grid is arithmetic, not markup, so the template calls into
 # Python for it rather than doing minute maths in Jinja.
 templates.env.globals["week_layout"] = eq.week_layout
+templates.env.globals["page_hidden"] = page_hidden
 
 #: How stale the cache may be when a request is about to read the warehouse
 #: anyway. The database is awake for that, so asking whether it has changed
@@ -88,8 +90,10 @@ CACHE_TTL_SECONDS = 300
 #: warehouse has changed. Neon bills for time awake and sleeps after five idle
 #: minutes, so the old rule, everything expiring every five minutes, kept it
 #: awake for as long as anyone was browsing: the project's 100 CU-hours were
-#: gone by 30 Dec 2026. A reload is therefore live within half an hour.
-WAREHOUSE_CHECK_SECONDS = 1800
+#: gone by 30 Dec 2026. Half an hour was still too often: on 1 Jan 2027 a
+#: scraper's visits set off 22 of the 26 checks that woke it in 16 hours. A
+#: reload is live within six hours, or at once after `POST /admin/refresh`.
+WAREHOUSE_CHECK_SECONDS = 21_600
 
 #: Entries are dropped after a day even if the warehouse reports no change, in
 #: case it is ever edited by hand in a way `warehouse_stamp` does not cover.
@@ -935,8 +939,11 @@ def _clash_way(code: str, term: tm.TermKey) -> dict[str, str] | None:
     """
     The link from a course page to the clash grid for its subject and level,
     with the course picked out, in the same term. None for a code with no
-    subject and level, which has no neighbourhood to show.
+    subject and level, which has no neighbourhood to show, and while the
+    clash pages are hidden.
     """
+    if page_hidden("clashes"):
+        return None
     key = cl.subject_level(code)
     if key is None:
         return None
@@ -1614,8 +1621,11 @@ def _double_bookings_in(term: tm.TermKey, room: str) -> int:
     How often the room is booked twice in the term's current publication.
 
     Zero when the clash answers cannot be read: the room's own week is the
-    page, and a missing link is better than an error over it.
+    page, and a missing link is better than an error over it. Zero too while
+    the clash pages are hidden, as there is nothing to link to.
     """
+    if page_hidden("clashes"):
+        return 0
     try:
         publication = _compare_publication(term, "current")
         bookings = _clash_sittings(publication)["rooms"] if publication else []

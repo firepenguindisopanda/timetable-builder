@@ -66,7 +66,7 @@ def test_hits_ask_the_warehouse_once_per_interval(clock, warehouse):
     settle(clock)
     er.cached("k", lambda: "first")
     before = warehouse.checks
-    for _ in range(12):  # an hour of a visit every five minutes
+    for _ in range(144):  # twelve hours of a visit every five minutes
         clock.now += 300
         assert er.cached("k", lambda: "second") == "first"
     assert warehouse.checks - before == 2

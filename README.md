@@ -34,6 +34,7 @@ not use it.
 | `LOG_LEVEL`, `LOG_FORMAT` | Logging verbosity and JSON output | No, defaults are sane |
 | `CORS_ALLOW_ORIGINS` | Comma-separated list of other sites allowed to call the API from a browser; none by default | No |
 | `HIDDEN_TERMS` | Term slugs to keep off the site while loaded, e.g. `2026-27-s2` (see [Terms and sources](#terms-and-sources)) | No |
+| `HIDDEN_PAGES` | Explorer sections to take off the site; `clashes` is the only one (see [Keeping the database asleep](#keeping-the-database-asleep)) | No |
 | `ADMIN_API_KEY` | Unlocking the admin endpoints | Only if you want them |
 | `MONGODB_URI`, `MONGODB_DB_NAME` | Storing LLM-generated per-course extraction configs | Only for calibration |
 | `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `NVIDIA_MODEL` | The vision model that generates those configs | Only for calibration |
@@ -239,6 +240,21 @@ cannot be the default, `?term=` to it is a 404, and the comparison does not
 offer it. Production hid semester 2 this way while it was a draft, and has not
 set the variable since 22 December 2026. The republish runbook in `STATUS.md` covers a sync per source, adding a
 term, and retiring a source.
+
+### Keeping the database asleep
+
+Neon bills for the time the database is awake, and it sleeps after five idle
+minutes. Pages already in memory are served without it, and the site asks
+whether the timetable has changed at most every six hours. After a load, tell
+the live site to look again, or the new timetable can take that long to show:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "https://celcat-timetable-extraction.fastapicloud.dev/admin/refresh" -Headers @{ "X-API-Key" = $env:ADMIN_API_KEY }
+```
+
+`HIDDEN_PAGES=clashes` takes the clash pages and every link to them off the
+site. They answer 404 without reading the database, and the log names the
+User-Agent that asked. Unset it to bring them back.
 
 ---
 
