@@ -32,7 +32,8 @@ not use it.
 |----------|-----------|-----------|
 | `DATABASE_URL` | Everything: the explorer, the warehouse, the CLI | **Yes** |
 | `LOG_LEVEL`, `LOG_FORMAT` | Logging verbosity and JSON output | No, defaults are sane |
-| `CORS_ALLOW_ORIGINS` | Comma-separated origin allowlist, default `*` | No |
+| `CORS_ALLOW_ORIGINS` | Comma-separated list of other sites allowed to call the API from a browser; none by default | No |
+| `HIDDEN_TERMS` | Term slugs to keep off the site while loaded, e.g. `2026-27-s2` (see [Terms and sources](#terms-and-sources)) | No |
 | `ADMIN_API_KEY` | Unlocking the admin endpoints | Only if you want them |
 | `MONGODB_URI`, `MONGODB_DB_NAME` | Storing LLM-generated per-course extraction configs | Only for calibration |
 | `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `NVIDIA_MODEL` | The vision model that generates those configs | Only for calibration |
@@ -122,7 +123,13 @@ authoritative lists in `finder.xml` (downloaded automatically) and reports:
 - rooms that don't appear in the official room registry
 
 Add `--include-subdirs` to validate the staff and room PDFs too, which is the
-same corpus the database loads.
+same corpus the database loads, and `--source NAME` to validate a source
+other than the root one (see [Terms and sources](#terms-and-sources)).
+
+It also checks the term. The index title must name one (`term_unparsed`
+otherwise) and no PDF's heading may name another (`term_mismatch`); both fail
+the gate. A term missing from the calendar (`term_not_in_calendar`) or a class
+past its teaching weeks (`week_beyond_term`) is reported for you to judge.
 
 It exits non-zero when a required field drops below `--fail-under` (default
 99%) or any sanity check fails, so it can gate CI:
@@ -186,8 +193,52 @@ relocation are correctly reported as clashing in different weeks.
 | `session_staff` / `session_sources` | Who teaches it; which PDFs confirmed it |
 
 Sessions are stored *per publication* rather than overwritten, so successive
-loads accumulate history and semesters can be diffed. The `current_sessions`
-view flattens the latest publication for everyday queries.
+loads accumulate history and republishes can be diffed. Each publication
+carries its term (`academic_year`, `semester`) and a `stage`, `inspection` or
+`final`. The `term_publication` view is each term's current publication (a
+final timetable outranks an inspection copy, then the newest wins), and
+`term_sessions` flattens it for everyday queries. `current_sessions` and
+`latest_publication` predate terms and stay pinned to semester 1 2026/27;
+nothing outside the schema reads them.
+
+### Terms and sources
+
+A **term** is an academic year and a semester, written as a slug in URLs:
+`2026-27-s1`, `2026-27-s2`. The loader reads it from the index title
+(`Semester_I_2026_2027`, `Inspection_Sem_2_2026_2027`), not from the date, and
+a title starting `Inspection` makes the publication an inspection copy, a draft
+UWI publishes for checking. Each term's dates are typed in from UWI's academic
+calendar as a row of `TERMS` in `timetable_extractor/database/weeks.py`: week
+1's Monday, the number of teaching weeks (12 for semester 1 2026/27, 13 for
+semester 2), the last teaching day and the exams. A new term needs its row
+before its first publication.
+
+A **source** is one CELCAT publication address with its own `finder.xml`, in
+`constants.SOURCES`. `root` is the live timetable and keeps the original
+paths (`downloaded_pdfs/`, `finder.xml`, `withdrawn_pdfs/`). `s2-inspection`
+is UWI's semester 2 inspection copy, at an address of its own, kept under
+`sources/s2-inspection/`. The two share hundreds of PDF names with different
+contents, which is why each source has its own folder.
+
+```bash
+uv run python -m timetable_extractor.sync pull --source s2-inspection
+uv run python validate_corpus.py --source s2-inspection --include-subdirs
+uv run python -m timetable_extractor.database.cli load --source s2-inspection
+uv run python -m timetable_extractor.database.cli course "COMP 2601" --term 2026-27-s2
+```
+
+`--source` defaults to `root`. Read commands take `--term` and default, as the
+site does, to the earliest held term whose teaching has not ended, else the
+newest. The CLI does not read `HIDDEN_TERMS`, so on a machine holding semester
+2 it defaults to semester 2 even while the site hides it. A load's diff and its carried weeks come from the previous
+publication **of the same term**, so the final semester 2 timetable is diffed
+against its inspection copy and never against semester 1.
+
+`HIDDEN_TERMS` keeps a loaded term off the site: it is not in the switch,
+cannot be the default, `?term=` to it is a 404, and the comparison does not
+offer it. Production sets `HIDDEN_TERMS=2026-27-s2` while semester 2 is a
+draft. The republish runbook in `STATUS.md` covers a sync per source, adding a
+term, and retiring a source.
 
 ---
 
@@ -291,8 +342,8 @@ site keeps serving them until the re-extraction commits.
 
 CELCAT exports each timetable from the current teaching week on, and says so in
 every PDF title: `(Wks W2-W12)` in week 2. `load` reads that horizon and takes
-each session's earlier weeks back from the previous publication's sitting in
-the same slot, so a W1-W12 class stays W1-W12 all semester instead of losing a
+each session's earlier weeks back from the term's previous publication's
+sitting in the same slot, so a W1-W12 class stays W1-W12 all semester instead of losing a
 week per republish. It prints what it did:
 
 ```
@@ -310,8 +361,15 @@ The logic and its reasons are in `timetable_extractor/database/horizon.py`.
 ## The Timetable Explorer
 
 `/explore` is the student-facing, read-only view of the warehouse. It writes
-nothing and touches only `current_sessions`, so it is safe to expose while the
-extraction tools stay behind the admin key.
+nothing and reads only `term_sessions` and `term_publication`, so it is safe to
+expose while the extraction tools stay behind the admin key.
+
+Every page reads one term. With no `?term=` it is the default term, and
+links carry `?term=` only when the reader chose another, so the default
+term's addresses never change. While more than one term is held, a strip
+under the rail switches term, and says once when the term shown is an
+inspection copy. An unknown or hidden term is a 404, never the default term
+passed off as the one asked for.
 
 | Path | Shows |
 |------|-------|
@@ -320,6 +378,8 @@ extraction tools stay behind the admin key.
 | `/explore/rooms`, `/explore/room/{code}` | Rooms and what is booked in them |
 | `/explore/staff`, `/explore/staff/{name}` | Lecturers and their teaching week |
 | `/explore/free-rooms?day=&start=&end=&week=` | Rooms with no class timetabled in a window, by building, and until when |
+| `/explore/changes` | What moved in the term's latest republish |
+| `/explore/compare?a=&b=&at=` | Two terms side by side (`at` is `first` or `current`): how busy each is, when, and how the mix differs. Linked from the heat card and the term switch while two terms are held |
 
 Course codes are normalised, so `/explore/course/comp2601` and
 `/explore/course/COMP%202601` both resolve.
@@ -365,10 +425,11 @@ behind. That state clears once `sync pull` and `database.cli load` have run.
 ### Teaching weeks
 
 The explorer is built around the week band. A class is not "Monday 09:00" but
-"Monday 09:00, weeks 2, 4, 6, 8, 10, 12", and the 12-segment meter beside every
-session shows exactly that - fortnightly labs read as a comb, a one-week
-relocation as a single mark. The same twelve segments are the week filter on
-the landing page.
+"Monday 09:00, weeks 2, 4, 6, 8, 10, 12", and the meter beside every session shows
+exactly that, one segment per teaching week of the term (12 in semester 1
+2026/27, 13 in semester 2) - fortnightly labs read as a comb, a one-week
+relocation as a single mark. The same segments are the week filter on the
+landing page.
 
 ### Caching and load
 
@@ -450,6 +511,16 @@ panel splits what it finds, because the two kinds ask different things:
   never by moving something pinned. Applying one pins the result.
 * **Cannot be avoided** says why: nothing else is published, every alternative
   runs into something else, or both sides are where the student put them.
+
+### One term per page
+
+The builder holds one term at a time: `/calendar?term=2026-27-s2`. Every
+request it makes carries the term, and a switch under the title moves to the
+other one while two are held. Saved state (`celcat_timetable_v4`) keeps one
+timetable per term, so building semester 2 leaves semester 1 as it was. A page
+opened with no term moves a returning student to the term they last used,
+which is why the switch's links always name their term. A v3 timetable from
+before terms migrates into the term of its publication.
 
 ### Sharing, and a republished timetable
 
@@ -578,21 +649,29 @@ and `ETag` on every file and honours conditional requests, so checking costs
 one `304` per file instead of a download.
 
 ```bash
-uv run python -m timetable_extractor.sync check     # has it changed?
-uv run python -m timetable_extractor.sync pull      # re-download only what changed
+uv run python -m timetable_extractor.sync check     # has any source changed?
+uv run python -m timetable_extractor.sync pull      # re-download only what changed (root)
 uv run python -m timetable_extractor.sync history   # what we have observed
 ```
 
-`check` exits `10` when the timetable was republished and `0` when it was not,
-which makes it easy to drive from a scheduler:
+`check` with no `--source` checks every source, prints a block for each, and
+exits `10` when any was republished and `0` when none was. A source whose
+`finder.xml` is a 404 is reported as `GONE`, not as a failure. `pull` and
+`load` act on one source at a time, so a scheduler checks each by name:
 
-```cron
-# Check every morning at 07:00; pull and reload when something changed.
-0 7 * * * cd ~/code/timetable-builder && \
-  uv run python -m timetable_extractor.sync check --quiet; \
-  [ $? -eq 10 ] && uv run python -m timetable_extractor.sync pull && \
-  uv run python -m timetable_extractor.database.cli load
+```bash
+# Every morning: pull and reload each source that changed.
+for source in root s2-inspection; do
+  uv run python -m timetable_extractor.sync check --source "$source" --quiet
+  if [ $? -eq 10 ]; then
+    uv run python -m timetable_extractor.sync pull --source "$source" &&
+    uv run python -m timetable_extractor.database.cli load --source "$source"
+  fi
+done
 ```
+
+This skips the gate and the withdrawn sweep, which the runbook in `STATUS.md`
+does by hand; read it before automating a load.
 
 The server exposes only its *current* `Last-Modified` - there is no history
 endpoint - so `sync_runs` and `publications` are the only place a record of

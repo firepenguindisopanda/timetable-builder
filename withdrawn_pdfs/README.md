@@ -24,6 +24,67 @@ registry — which is the gate doing its job.
 
 ## What is here
 
+### Withdrawn between the publications of 18 December and 23 December 2026
+
+| File | Was |
+|---|---|
+| `staff/s25173.pdf` | LALLA, Terrence |
+| `staff/s3918.pdf` | GRIFFITH-CHARLES, Charisse |
+| `staff/s4185.pdf` | PUN, Kit Fai |
+| `staff/s88881.pdf` | EBEBE, E. |
+| `staff/s94047.pdf` | RODRIGUEZ, Ricardo |
+
+### Withdrawn between the publications of 6 November and 12 November 2026
+
+| File | Was |
+|---|---|
+| `rooms/r3536.pdf` | FFA Lawrence A Wilson Food Biology Lab |
+
+### Withdrawn between the publications of 27 October and 6 November 2026
+
+| File | Was |
+|---|---|
+| `m112097.pdf` | TOUR 6102, Tourism Product & Experience Management |
+| `m112099.pdf` | TOUR 6106, Strategic Tourism Project Management |
+| `m112498.pdf` | MDSC 3401, Applied Paraclinical Sciences I |
+| `rooms/r3483.pdf` | FHE SOE South Block SCI LAB |
+| `rooms/r64253.pdf` | Law Tutorial Room 2 |
+
+Swept on 9 Nov 2026, before loading. The registry went 1,622 to 1,618; this
+batch removed 5 and added 1, `m115007.pdf`, published as "CLL DELE". The
+registry-against-disk name diff was empty both ways after the move.
+
+### Withdrawn between the publications of 19 October and 23 October 2026
+
+| File | Was |
+|---|---|
+| `m75962.pdf` | COCR 1050, The Basics of Steelpan |
+| `rooms/r3478.pdf` | FHE SOE N 11 |
+| `staff/s25178.pdf` | KING, Graham |
+
+Swept on 24 Oct 2026, before loading. The registry went 1,625 to 1,622 with
+nothing added. N 11 joins N 12 and N 13, its neighbours in the School of
+Education. The registry-against-disk name diff was empty both ways after the
+move.
+
+### Withdrawn between the publications of 9 October and 19 October 2026
+
+| File | Was |
+|---|---|
+| `m75445.pdf` | COMP 1126, Introduction to Computing I |
+| `m111704.pdf` | EDHI 12\*\*, Structure and History of Education in Trinidad and Tobago |
+| `m41484.pdf` | PENG 6006, Advanced Well Test Analysis |
+| `rooms/r3479-2026-10-12.pdf` | FHE SOE N 12 |
+| `rooms/r3480.pdf` | FHE SOE N 13 |
+
+Swept on 20 Oct 2026, before loading. The registry went 1,629 to 1,625 while
+the corpus stood at 1,630 against it; this batch removed 5 and added 1,
+`m113531.pdf`, published as "TEST 1001, TEST 1001" by the Timetable Unit.
+COMP 1126 is not a mistake: it ran weeks 1-6 only, and COMP 1127 follows it.
+N 12 and N 13 are withdrawn for the third time; N 12's 12 Oct copy carries a
+date because its 17 Sep copy is already in `rooms/`. The registry-against-disk
+name diff was empty both ways after the move.
+
 ### Withdrawn between the publications of 29 September and 9 October 2026
 
 | File | Was |
