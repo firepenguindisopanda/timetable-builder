@@ -1446,17 +1446,20 @@ table.sessions tbody tr:hover td { background: var(--hover); }
     }
     .row { grid-template-columns: 7rem minmax(0, 1fr); }
     .row-right { grid-column: 1 / -1; text-align: left; }
+    /* No code column here, so the room's name was squeezed into 7rem. */
+    .free-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .free-row .row-right { grid-column: auto; }
 }
 
 /* Phones and small tablets, the calendar's own breakpoint. With 14px nav
    text the masthead and rail each wrapped to three rows between 620 and
    768px; these keep them compact up to the width the desktop layout fits. */
-@media (max-width: 767.98px) {
+@media (max-width: 1119.98px) {
     /* The name and the way to the builder on one row, then the sections as
-       one tray: raised buttons 14px apart took three rows. */
+       one tray: raised buttons 14px apart took three rows, on a tablet held
+       upright as well as on a phone. */
     .masthead-inner { gap: var(--space-3); padding: var(--space-3) var(--space-4); }
     .wordmark { flex: 1 1 auto; }
-    .wordmark .campus { display: none; }
     .masthead-tool { padding: var(--space-1) var(--space-3); }
     .masthead-nav {
         order: 3;
@@ -1470,7 +1473,7 @@ table.sessions tbody tr:hover td { background: var(--hover); }
         border-radius: var(--r-sm);
     }
     .masthead-nav a {
-        flex: 1 0 30%;
+        flex: 1 0 auto;
         justify-content: center;
         min-height: 36px;
         padding: var(--space-1) var(--space-2);
@@ -1484,6 +1487,11 @@ table.sessions tbody tr:hover td { background: var(--hover); }
         background: var(--fill);
         box-shadow: 2px 2px 5px var(--shade), var(--lit);
     }
+}
+
+@media (max-width: 767.98px) {
+    .wordmark .campus { display: none; }
+    .masthead-nav a { flex-basis: 30%; }
 
     /* One line: the status and the publication date. The other two dates
        and their explanation pushed the week bar off a phone's first screen

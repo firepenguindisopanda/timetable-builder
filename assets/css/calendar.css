@@ -1102,7 +1102,7 @@ body.calendar-fullscreen /* The week sits in one pressed tray. Seven columns lea
 
 /* Two classes sharing a slot get half a column each, which cut "COMP 1601"
    to "COMP 160". The code is the one thing a block has to show whole. */
-@container (max-width: 90px) {
+@container (max-width: 72px) {
     .calendar-event .event-course {
         font-size: var(--text-dense);
         letter-spacing: -0.04em;
@@ -1110,10 +1110,20 @@ body.calendar-fullscreen /* The week sits in one pressed tray. Seven columns lea
     }
 }
 
-/* Three in a slot: the code takes two lines, and the badge moves below it. */
-@container (max-width: 45px) {
+/* Three in a slot, or two on a tablet. The code takes two lines. The time had
+   shrunk to "11..." and the grid already shows it, so it gives its line up to
+   the room. The badge sits beside the number, the one short line there is. */
+@container (max-width: 50px) {
     .calendar-event .event-course { white-space: normal; line-height: 1.15; margin-inline: -5px; }
-    .calendar-event .clash-badge { top: auto; bottom: 2px; }
+    .calendar-event .event-meta { display: none; }
+    .calendar-event .event-room { margin-inline: -5px; letter-spacing: -0.03em; }
+    .calendar-event .clash-badge { top: 1.05rem; right: 1px; width: 13px; height: 13px; }
+}
+
+/* Narrower still, the number fills its line: the corner below the room is the
+   only space left. */
+@container (max-width: 42px) {
+    .calendar-event .clash-badge { top: auto; bottom: 0; right: 0; width: 10px; height: 10px; }
 }
 
 /* A block that genuinely collides with another. The ring says "clash"; the
@@ -1124,8 +1134,9 @@ body.calendar-fullscreen /* The week sits in one pressed tray. Seven columns lea
 }
 
 /* On the time's line, which is cut short in a half-width block anyway: at the
-   top it covered the course code, and at the foot the room. Decorative: the block's own label says "clash", and a button inside the
-   block's button was two controls in one (WCAG 4.1.2). A tap on it still
+   top it covered the course code, and at the foot the room. Decorative: the
+   block's own label says "clash", and a button inside the block's button was
+   two controls in one (WCAG 4.1.2). A tap on it still
    opens the resolve dialog, through the block's click handler. */
 .clash-badge {
     position: absolute;
@@ -1913,9 +1924,16 @@ button.resolve-option:focus-visible {
     color: inherit;
     transition: background 0.12s ease;
     padding: var(--space-3) var(--space-4);
-    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
     min-width: 0;
 }
+
+/* The title has a line to itself at every width: the drawer is never wider
+   than a large phone, and on one line the class days ran over the title. */
+.picker-code { grid-column: 1; }
+.picker-right { grid-column: 2; grid-row: 1; }
+.picker-name { grid-column: 1 / -1; min-width: 0; }
 
 .picker-row:hover { background: var(--bg-interactive); }
 
@@ -2016,17 +2034,15 @@ button.resolve-option:focus-visible {
 .picker-title {
     font-size: var(--text-sm);
     color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: block;
+    overflow-wrap: anywhere;
 }
 
 .picker-meta {
     font-size: var(--text-xs);
     color: var(--text-tertiary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: block;
+    overflow-wrap: anywhere;
 }
 
 .picker-right {
@@ -2136,16 +2152,6 @@ button.resolve-option:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
     .toast-note { animation: none; }
-}
-
-@media (max-width: 560px) {
-    .picker-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        row-gap: 2px;
-    }
-    .picker-code { grid-column: 1; }
-    .picker-right { grid-column: 2; grid-row: 1 / span 2; }
-    .picker-name { grid-column: 1 / -1; }
 }
 
 /* The week grid needs room for seven days. A phone shows one instead: the
