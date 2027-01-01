@@ -236,8 +236,8 @@ against its inspection copy and never against semester 1.
 
 `HIDDEN_TERMS` keeps a loaded term off the site: it is not in the switch,
 cannot be the default, `?term=` to it is a 404, and the comparison does not
-offer it. Production sets `HIDDEN_TERMS=2026-27-s2` while semester 2 is a
-draft. The republish runbook in `STATUS.md` covers a sync per source, adding a
+offer it. Production hid semester 2 this way while it was a draft, and has not
+set the variable since 22 December 2026. The republish runbook in `STATUS.md` covers a sync per source, adding a
 term, and retiring a source.
 
 ---
