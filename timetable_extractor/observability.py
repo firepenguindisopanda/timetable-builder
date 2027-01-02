@@ -56,6 +56,51 @@ def correlated(cid: str | None = None) -> Iterator[str]:
         correlation_id.reset(token)
 
 
+@dataclass
+class DatabaseUse:
+    """What one request asked of the database."""
+
+    reads: int = 0
+    ms: float = 0.0
+
+
+# The current request's tally. An object rather than a number because the
+# route runs in a copy of the middleware's context: a value set there would
+# not come back, but the same object is shared.
+_database_use: contextvars.ContextVar[DatabaseUse | None] = contextvars.ContextVar(
+    "database_use", default=None
+)
+
+
+@contextmanager
+def database_use() -> Iterator[DatabaseUse]:
+    """
+    Tally the database reads made inside the block.
+
+    Neon bills for time awake, and the logs could not say which visit had
+    woken it: only reads over half a second left a line, and not whose.
+    """
+    use = DatabaseUse()
+    token = _database_use.set(use)
+    try:
+        yield use
+    finally:
+        _database_use.reset(token)
+
+
+@contextmanager
+def database_read() -> Iterator[None]:
+    """Count the block as one read, failed or not: a failed one can still wake it."""
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        use = _database_use.get()
+        if use is not None:
+            use.reads += 1
+            use.ms += (time.perf_counter() - started) * 1000
+
+
 class JsonFormatter(logging.Formatter):
     """
     One JSON object per line.

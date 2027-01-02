@@ -321,6 +321,25 @@ Static assets log at debug so they do not bury anything. Explorer queries log
 their duration, at info once past `SLOW_QUERY_MS`.
 
 Set `LOG_FORMAT=json` in production and leave it unset for readable CLI output.
+Each `request` line then also says what the visitor calls itself
+(`user_agent`) and how many database reads the page took (`db_reads`, `db_ms`).
+
+### What woke the database
+
+FastAPI Cloud keeps about a day of logs and returns at most 1,000 lines at a
+time. This saves them under `logs/` and reports each visit that woke Neon, the
+busiest pages and likely scrapers. It reads logs only, so running it does not
+wake the database. It needs `uv run fastapi login`, and at least one run a day
+to miss nothing.
+
+```bash
+uv run python -m timetable_extractor.site_logs            # fetch and report on the last day
+uv run python -m timetable_extractor.site_logs --days 7   # report on a week
+uv run python -m timetable_extractor.site_logs --no-fetch --find /explore/staff
+```
+
+`logs/` holds visitors' IP addresses: git ignores it, and files older than 30
+days are deleted.
 
 ### Data health endpoint
 

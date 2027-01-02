@@ -33,6 +33,9 @@ finder.html
 !tests/fixtures/**/finder.xml
 !tests/fixtures/**/finder.html
 
+# The live site's logs, kept by site_logs.py. They hold visitors' addresses.
+/logs/
+
 # Every source other than root: its PDFs, registry and withdrawn files.
 # Corpus data, like downloaded_pdfs/.
 sources/

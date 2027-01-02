@@ -29,6 +29,7 @@ from fastapi.templating import Jinja2Templates
 
 import static_version
 from timetable_extractor import ics
+from timetable_extractor import observability
 from timetable_extractor import subscription as sub
 from timetable_extractor.constants import CAMPUS_TZ
 from timetable_extractor.database import changes as cq
@@ -197,7 +198,7 @@ def query(fn: Callable[..., Any], *args: Any) -> Any:
     # a read, so running it twice is safe.
     for attempt in (1, 2):
         try:
-            with pool.connection() as conn:
+            with observability.database_read(), pool.connection() as conn:
                 result = fn(conn, *args)
             break
         except psycopg.OperationalError as exc:
