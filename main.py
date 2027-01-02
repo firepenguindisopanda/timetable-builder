@@ -410,7 +410,7 @@ async def request_telemetry(request: Request, call_next):
     slow" can quote something that finds the exact request in the logs.
     """
     incoming = request.headers.get("x-request-id")
-    with observability.correlated(incoming) as request_id:
+    with observability.correlated(incoming) as request_id, observability.database_use() as database:
         started = time.perf_counter()
         try:
             response = await call_next(request)
@@ -450,6 +450,11 @@ async def request_telemetry(request: Request, call_next):
                 "route": getattr(route, "path", request.url.path),
                 "status": response.status_code,
                 "duration_ms": duration_ms,
+                "db_reads": database.reads,
+                "db_ms": round(database.ms, 1),
+                # What a scraper calls itself, and the only trace of one that
+                # changes address with every request.
+                "user_agent": request.headers.get("user-agent", "")[:200],
             },
         )
         return response
